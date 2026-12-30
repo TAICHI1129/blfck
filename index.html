@@ -123,27 +123,103 @@ async function persist(){const data={families,activeId,speed,version:1};try{if(d
 async function restore(){try{db=await openDB();const data=await new Promise((res,rej)=>{const r=db.transaction("state").objectStore("state").get("main");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});const d=data||JSON.parse(localStorage.getItem("blfck-backup")||"null");if(d){families=Array.isArray(d.families)?d.families:[];activeId=d.activeId||families[0]?.id||null;speed=Number(d.speed||speed);$("#speedSelect").value=String(speed);catchUpAll()}}catch(e){try{const d=JSON.parse(localStorage.getItem("blfck-backup")||"null");if(d){families=d.families||[];activeId=d.activeId||families[0]?.id||null;catchUpAll()}}catch(_){}}}
 function active(){return families.find(f=>f.id===activeId)||null}
 function alive(f){return Object.values(f.languages).filter(l=>l.alive)}
-function applySoundChange(l,f){const rules=[];let changed=false;const vowels=l.vowels.slice(),cons=l.consonants.slice();const lex=Object.values(l.lexicon);
-const rule=pick(["intervocalic-voicing","final-stop-loss","unstressed-vowel-reduction","nasal-place-assimilation","sibilant-shift","high-vowel-lowering","consonant-lenition","vowel-merger","cluster-epenthesis","rhotacism"]);
-if(rule==="intervocalic-voicing"){const map={p:"b",t:"d",k:"g",s:"z",f:"v",ʃ:"ʒ",θ:"ð"};for(const w of lex){const old=w.form;w.form=w.form.replace(/([aeiouəɛɔ])([ptksfʃθ])([aeiouəɛɔ])/g,(m,a,c,b)=>a+(map[c]||c)+b);if(old!==w.form){w.history.push(rule);changed=true}}if(changed)rules.push("Intervocalic voicing")}
-if(rule==="final-stop-loss"){for(const w of lex){const old=w.form;w.form=w.form.replace(/[ptkbdg]$/,"");if(old!==w.form){w.history.push(rule);changed=true}}if(changed)rules.push("Final stop deletion")}
-if(rule==="unstressed-vowel-reduction"){const map={a:"ə",e:"ə",o:"ə",i:"ɪ",u:"ʊ",ɛ:"ə",ɔ:"ə"};for(const w of lex){const old=w.form;w.form=[...w.form].map((ch,i)=>i>0&&i<w.form.length-1&&Math.random()<.28?(map[ch]||ch):ch).join("");if(old!==w.form){w.history.push(rule);changed=true}}if(changed)rules.push("Vowel reduction")}
-if(rule==="nasal-place-assimilation"){for(const w of lex){const old=w.form;w.form=w.form.replace(/n(?=[kg])/g,"ŋ").replace(/n(?=[pbm])/g,"m");if(old!==w.form){w.history.push(rule);changed=true}}if(changed)rules.push("Nasal place assimilation")}
-if(rule==="sibilant-shift"){for(const w of lex){const old=w.form;w.form=w.form.replace(/s(?=[iɪj])/g,"ʃ");if(old!==w.form){w.history.push(rule);changed=true}}if(changed)rules.push("Conditioned sibilant retraction")}
-if(rule==="high-vowel-lowering"){for(const w of lex){const old=w.form;w.form=w.form.replace(/i(?=[rɾ])/g,"e").replace(/u(?=[rɾ])/g,"o");if(old!==w.form){w.history.push(rule);changed=true}}if(changed)rules.push("Conditioned vowel lowering")}
-if(rule==="consonant-lenition"){const map={p:"ɸ",b:"β",t:"θ",d:"ð",k:"x",g:"ɣ"};for(const w of lex){const old=w.form;w.form=w.form.replace(/[ptkbdg]/g,c=>Math.random()<.25?(map[c]||c):c);if(old!==w.form){w.history.push(rule);changed=true}}if(changed)rules.push("Consonant lenition")}
-if(rule==="vowel-merger"&&vowels.length>3){const a=pick(vowels),b=pick(vowels.filter(x=>x!==a));for(const w of lex){const old=w.form;w.form=w.form.replaceAll(b,a);if(old!==w.form){w.history.push(rule);changed=true}}if(changed){l.vowels=l.vowels.filter(x=>x!==b);rules.push("Vowel merger")}}
-if(rule==="cluster-epenthesis"){for(const w of lex){const old=w.form;w.form=w.form.replace(/([ptkbdgfsʃ])([ptkbdgfsʃ])/g,(m,a,b)=>Math.random()<.2?a+pick(vowels)+b:m);if(old!==w.form){w.history.push(rule);changed=true}}if(changed)rules.push("Epenthesis")}
-if(rule==="rhotacism"){for(const w of lex){const old=w.form;w.form=w.form.replace(/s(?=[aeiou])/g,"r");if(old!==w.form){w.history.push(rule);changed=true}}if(changed)rules.push("Rhotacism")}
-if(changed){l.divergence+=1;addEvent(f,"soundChange",l.id,rules[0]||"Sound change")}else{const v=pick(vowels);if(vowels.length>3&&Math.random()<.3){const alt=pick(vowels.filter(x=>x!==v));l.vowels=l.vowels.map(x=>x===alt?v:x);l.divergence+=.3;addEvent(f,"soundChange",l.id,"Vowel merger")}else{addEvent(f,"soundChange",l.id,"A sound change rule was evaluated")}}
+function applySoundChange(l,f){
+ const words=Object.values(l.lexicon),V=l.vowels,C=l.consonants;
+ const vowel="aeiouəɪʊɛɔæɑɨɯyøœɤʌɐ";
+ const has=(x)=>C.includes(x)||V.includes(x);
+ const candidates=[];
+ const add=(id,title,test,run,update)=>{if(words.some(w=>test(w.form)))candidates.push({id,title,test,run,update})};
+ const pairs=(from,to)=>Object.fromEntries([...from].map((x,i)=>[x,[...to][i]]));
+ const voice=pairs("ptksfʃθ","bdgzvʒð");
+ const lenite=pairs("ptkbdg","ɸθxβðɣ");
+ const pal=pairs("tdksn","dʒcʃɲ");
+ const front=[...V].filter(x=>"ieɛɪyøœɨ".includes(x));
+ add("intervocalic-voicing","Intervocalic voicing",w=>/[aeiouəɪʊɛɔæɑɨɯ][ptksfʃθ][aeiouəɪʊɛɔæɑɨɯ]/u.test(w),w=>w.replace(/([aeiouəɪʊɛɔæɑɨɯ])([ptksfʃθ])([aeiouəɪʊɛɔæɑɨɯ])/gu,(m,a,c,b)=>a+(voice[c]||c)+b),voice);
+ add("intervocalic-lenition","Intervocalic stop lenition",w=>/[aeiouəɪʊɛɔæɑɨɯ][ptkbdg][aeiouəɪʊɛɔæɑɨɯ]/u.test(w),w=>w.replace(/([aeiouəɪʊɛɔæɑɨɯ])([ptkbdg])([aeiouəɪʊɛɔæɑɨɯ])/gu,(m,a,c,b)=>a+(lenite[c]||c)+b),lenite);
+ add("final-devoicing","Final obstruent devoicing",w=>/[bdg]$/u.test(w),w=>w.replace(/b$/u,"p").replace(/d$/u,"t").replace(/g$/u,"k"),{b:"p",d:"t",g:"k"});
+ add("final-stop-loss","Final stop deletion",w=>/[ptkbdg]$/u.test(w),w=>w.replace(/[ptkbdg]$/u,""),{});
+ add("nasal-assimilation","Nasal place assimilation",w=>/[mnɲŋ](?=[pbmkg])/u.test(w),w=>w.replace(/n(?=[pbm])/gu,"m").replace(/n(?=[kg])/gu,"ŋ").replace(/m(?=[kg])/gu,"ŋ"),{});
+ add("palatalization","Palatalization before front vowels",w=>new RegExp("[tdksn]["+front.join("")+"]","u").test(w),w=>w.replace(/t(?=[ieɛɪyøœɨ])/gu,"t͡ʃ").replace(/d(?=[ieɛɪyøœɨ])/gu,"d͡ʒ").replace(/k(?=[ieɛɪyøœɨ])/gu,"c").replace(/s(?=[ieɛɪyøœɨ])/gu,"ʃ").replace(/n(?=[ieɛɪyøœɨ])/gu,"ɲ"),{});
+ add("sibilant-retraction","Sibilant retraction before front vowels",w=>/[sz](?=[ieɛɪyøœɨ])/u.test(w),w=>w.replace(/s(?=[ieɛɪyøœɨ])/gu,"ʃ").replace(/z(?=[ieɛɪyøœɨ])/gu,"ʒ"),{s:"ʃ",z:"ʒ"});
+ add("rhotacism","Intervocalic rhotacism",w=>/[aeiouə][szl][aeiouə]/u.test(w),w=>w.replace(/([aeiouə])[szl]([aeiouə])/gu,"$1r$2"),{s:"r",z:"r",l:"r"});
+ add("fricative-weakening","Intervocalic fricative weakening",w=>/[aeiouə][sfv][aeiouə]/u.test(w),w=>w.replace(/([aeiouə])s([aeiouə])/gu,"$1h$2").replace(/([aeiouə])f([aeiouə])/gu,"$1h$2").replace(/([aeiouə])v([aeiouə])/gu,"$1ɦ$2"),{s:"h",f:"h",v:"ɦ"});
+ add("vowel-raising","Vowel raising",w=>/[eɛæaɔo]/u.test(w),w=>w.replace(/e/gu,"i").replace(/ɛ/gu,"e").replace(/æ/gu,"ɛ").replace(/a/gu,"ɐ").replace(/ɔ/gu,"o").replace(/o/gu,"u"),{});
+ add("vowel-lowering","Vowel lowering",w=>/[iɪuʊeo]/u.test(w),w=>w.replace(/i/gu,"e").replace(/ɪ/gu,"e").replace(/u/gu,"o").replace(/ʊ/gu,"o").replace(/e/gu,"ɛ").replace(/o/gu,"ɔ"),{});
+ add("vowel-merger","Vowel merger",w=>V.length>3&&V.some(x=>w.includes(x)),w=>{const from=V[1],to=V[0];return from? w.replaceAll(from,to):w},{});
+ add("cluster-epenthesis","Epenthesis in consonant clusters",w=>/[ptkbdgfsʃ][ptkbdgfsʃ]/u.test(w),w=>w.replace(/([ptkbdgfsʃ])([ptkbdgfsʃ])/gu,"$1ə$2"),{});
+ add("cluster-reduction","Consonant cluster reduction",w=>/^[ptkbdgfsʃ]{2}/u.test(w),w=>w.replace(/^([ptkbdgfsʃ])[ptkbdgfsʃ]/u,"$1"),{});
+ add("initial-prothesis","Initial vowel prothesis",w=>/^[ptkbdgfsʃ]/u.test(w),w=>w.replace(/^([ptkbdgfsʃ])/u,"ə$1"),{});
+ if(!candidates.length){addEvent(f,"soundChange",l.id,"No eligible phonological environment this cycle");return}
+ const r=pick(candidates);let n=0;
+ for(const w of words){const old=w.form,now=r.run(old);if(now!==old){w.form=now;w.history??=[];w.history.push(r.id);n++}}
+ if(!n)return;
+ if(r.update&&Object.keys(r.update).length){
+  const map=r.update;
+  l.consonants=[...new Set(l.consonants.map(x=>map[x]??x).filter(Boolean))];
+  l.vowels=[...new Set(l.vowels.map(x=>map[x]??x))];
+ }
+ if(r.id==="vowel-merger"&&l.vowels.length>3)l.vowels=l.vowels.slice(1);
+ if(r.id==="cluster-epenthesis"||r.id==="initial-prothesis")if(!l.vowels.includes("ə"))l.vowels.push("ə");
+ if(r.id==="palatalization"||r.id==="sibilant-retraction"||r.id==="rhotacism"||r.id==="fricative-weakening")l.consonants=[...new Set(l.consonants.concat(["t͡ʃ","d͡ʒ","c","ʃ","ɲ","ʒ","r","h","ɦ"].filter(x=>words.some(w=>w.form.includes(x)))))];
+ l.divergence+=Math.min(1.25,.3+n/Math.max(1,words.length));
+ addEvent(f,"soundChange",l.id,r.title+" ("+n+" lexical items affected)");
 }
-function applyGrammar(l,f){const r=pick(["word-order","case-loss","number-change","morphology-shift","tense-change","gender-loss","adposition"]);if(r==="word-order"){const choices=WORDORDERS.filter(x=>x!==l.wordOrder);l.wordOrder=pick(choices);addEvent(f,"wordOrderChange",l.id,l.wordOrder)}else if(r==="case-loss"&&l.cases>0){l.cases=Math.max(0,l.cases-1);addEvent(f,"grammarChange",l.id,"Case marking reduced")}else if(r==="number-change"){l.numbers=pick([1,2,3]);addEvent(f,"grammarChange",l.id,"Number system reorganized")}else if(r==="morphology-shift"){l.morphology=pick(MORPH.filter(x=>x!==l.morphology));addEvent(f,"grammarChange",l.id,"Morphological type shifted")}else if(r==="tense-change"){l.tense=pick(["none","past-future","past-present-future"]);addEvent(f,"grammarChange",l.id,"Tense system changed")}else if(r==="gender-loss"&&l.genders>0){l.genders=0;addEvent(f,"grammarChange",l.id,"Grammatical gender lost")}else{addEvent(f,"grammarChange",l.id,"Adposition system changed")}l.divergence+=.65}
-function applyLexical(l,f){const words=Object.values(l.lexicon);if(Math.random()<.35&&words.length){const w=pick(words);const old=w.meaning;w.meaning=pick(["tool","ritual","spirit","leader","forest","path","metal","song","knowledge","promise","shadow","cloud"]);w.history.push("semantic shift");addEvent(f,"semanticChange",l.id,old+" → "+w.meaning)}else{const meaning=pick(["to build","to think","to laugh","to swim","to carry","to burn","to hunt","to remember","to sing","to turn"]);const form=makeWord(l.vowels,l.consonants,l.syllables);l.lexicon[meaning]={id:uid(),form,meaning,pos:"verb",history:["innovation"]};addEvent(f,"newWord",l.id,meaning)}l.divergence+=.25}
-function splitLanguage(f,parent){if(!parent.alive||Object.values(f.languages).length>160)return;const child=clone(parent);child.id=uid();child.name=randomName(child.vowels,child.consonants);child.ancestor=parent.id;child.children=[];child.generation=parent.generation+1;child.createdAt=Date.now();child.divergence=0;child.alive=true;child.events=[];parent.children.push(child.id);f.languages[child.id]=child;addEvent(f,"split",child.id,parent.name+" → "+child.name);parent.divergence*=.45;
-for(const w of Object.values(child.lexicon)){if(Math.random()<.025){w.form=makeWord(child.vowels,child.consonants,child.syllables);w.history.push("lexical replacement")}}
+function applyGrammar(l,f){
+ const pathways={
+  Isolating:["Agglutinative","Mixed"],Agglutinative:["Fusional","Isolating","Mixed"],
+  Fusional:["Agglutinative","Isolating","Mixed"],Polysynthetic:["Agglutinative","Mixed"],
+  Mixed:["Agglutinative","Fusional","Isolating","Polysynthetic"]
+ };
+ const r=pick(["case-syncretism","case-grammaticalization","number-reanalysis","gender-reorganization","tense-aspect","word-order","morphology","adpositions"]);
+ let detail="";
+ if(r==="case-syncretism"&&l.cases>1){l.cases--;detail="Case distinctions merged by syncretism"}
+ else if(r==="case-grammaticalization"&&l.cases<6){l.cases++;detail="A new case distinction grammaticalized"}
+ else if(r==="number-reanalysis"){l.numbers=l.numbers===1?2:l.numbers===2?3:2;detail="Number categories reorganized"}
+ else if(r==="gender-reorganization"&&l.genders>0){l.genders=l.genders===2?3:2;detail="Noun-class distinctions reorganized"}
+ else if(r==="tense-aspect"){const old=l.tense;l.tense=pick(["none","past-future","past-present-future"].filter(x=>x!==old));detail="Tense-aspect system: "+old+" → "+l.tense}
+ else if(r==="word-order"){const old=l.wordOrder;l.wordOrder=pick(WORDORDERS.filter(x=>x!==old));detail="Basic order: "+old+" → "+l.wordOrder}
+ else if(r==="morphology"){const old=l.morphology;l.morphology=pick(pathways[old]||MORPH.filter(x=>x!==old));detail="Morphological profile: "+old+" → "+l.morphology}
+ else if(r==="adpositions"){const old=l.adpositions||(["SOV","OVS","OSV"].includes(l.wordOrder)?"postpositions":"prepositions");l.adpositions=old==="prepositions"?"postpositions":"prepositions";detail="Adposition pattern: "+old+" → "+l.adpositions}
+ if(!detail){addEvent(f,"grammarChange",l.id,"No eligible grammatical change this cycle");return}
+ l.divergence+=.4;addEvent(f,"grammarChange",l.id,detail);
 }
-function tickFamily(f){if(f.paused)return;const current=alive(f);for(const l of current){const rolls=1+(Math.random()<.32?1:0);for(let i=0;i<rolls;i++)applySoundChange(l,f);if(Math.random()<.38)applyGrammar(l,f);if(Math.random()<.48)applyLexical(l,f);if(l.divergence>=(7+Math.random()*5)&&l.generation<7&&Object.values(f.languages).length<160)splitLanguage(f,l)}f.lastTick+=180000/speed;f.lastUpdated=Date.now();f.elapsed=(f.lastUpdated-f.createdAt)/1000}
-function catchUpAll(){const now=Date.now();for(const f of families){if(f.paused)continue;const interval=180000/(f.speed||speed||1);let n=Math.floor((now-(f.lastTick||now))/interval);n=Math.min(n,1000);for(let i=0;i<n;i++)tickFamily(f);if(n===0)f.elapsed=(now-f.createdAt)/1000;f.lastUpdated=now} }
+function applyLexical(l,f){
+ const words=Object.values(l.lexicon);
+ const shifts=[["sun","day"],["moon","night"],["head","leader"],["heart","spirit"],["root","origin"],["leaf","page"],["seed","child"],["path","way"],["hand","help"],["eye","see"],["mouth","speak"],["fire","heat"],["water","river"],["house","home"],["white","bright"],["black","dark"]];
+ const eligible=words.filter(w=>shifts.some(p=>p.includes(w.meaning)));
+ if(Math.random()<.3&&eligible.length){
+  const w=pick(eligible),pair=shifts.find(p=>p.includes(w.meaning)),old=w.meaning;
+  w.meaning=pair.find(x=>x!==old);w.history??=[];w.history.push("semantic extension");
+  addEvent(f,"semanticChange",l.id,old+" → "+w.meaning+" (semantic extension)");
+ }else{
+  const meanings=["to build","to think","to laugh","to swim","to carry","to burn","to hunt","to remember","to sing","to turn","to open","to close","to fall","to grow","to shine","to fear"];
+  const missing=meanings.filter(m=>!l.lexicon[m]);if(!missing.length)return;
+  const meaning=pick(missing),form=makeWord(l.vowels,l.consonants,l.syllables);
+  l.lexicon[meaning]={id:uid(),form,meaning,pos:"verb",history:["lexical innovation"]};
+  addEvent(f,"newWord",l.id,meaning+" (lexical innovation)");
+ }
+ l.divergence+=.2;
+}
+function splitLanguage(f,parent){
+ if(!parent.alive||Object.keys(f.languages).length>=120||parent.generation>=7||parent.children.length>=3)return;
+ const child=clone(parent);child.id=uid();child.name=randomName(child.vowels,child.consonants);
+ child.ancestor=parent.id;child.children=[];child.generation=parent.generation+1;
+ child.createdAt=Date.now();child.divergence=0;child.alive=true;child.events=[];
+ parent.children.push(child.id);f.languages[child.id]=child;
+ addEvent(f,"split",child.id,parent.name+" → "+child.name+" (dialect separation)");
+ parent.divergence=0;
+}
+function tickFamily(f){
+ if(f.paused)return;
+ for(const l of alive(f)){
+  applySoundChange(l,f);
+  if(Math.random()<.3)applyGrammar(l,f);
+  if(Math.random()<.38)applyLexical(l,f);
+  if(l.divergence>=6.5+Math.random()*3.5&&Object.keys(f.languages).length<120)splitLanguage(f,l);
+ }
+ const interval=180000/(f.speed||speed||1);
+ f.lastTick=(f.lastTick||Date.now())+interval;f.lastUpdated=Date.now();f.elapsed=(f.lastUpdated-f.createdAt)/1000;
+}
 function formatAge(sec){if(!Number.isFinite(sec)||sec<0)return"—";const d=Math.floor(sec/86400),h=Math.floor(sec%86400/3600),m=Math.floor(sec%3600/60);if(lang==="ja")return d?d+"日 "+h+"時間":h?h+"時間 "+m+"分":m+"分";return d?d+"d "+h+"h":h?h+"h "+m+"m":m+"m"}
 function render(){const f=active();$("#familyCount").textContent=families.length;$("#statFamilies").textContent=families.length;$("#statLanguages").textContent=families.reduce((n,x)=>n+alive(x).length,0);$("#statBranches").textContent=families.reduce((n,x)=>n+Object.values(x.languages).reduce((a,l)=>a+l.children.length,0),0);$("#gardenList").innerHTML=families.map(x=>'<button class="garden-item '+(x.id===activeId?'active':'')+'" data-family="'+x.id+'"><span class="garden-dot"></span><span>'+esc(x.name)+'</span></button>').join("")||'<p style="font-size:12px;color:var(--muted);padding:0 8px">'+t("noLanguages")+'</p>';$$("[data-family]").forEach(b=>b.onclick=()=>{activeId=b.dataset.family;selectedLanguageId=null;render()});
 const langCount=f?alive(f).length:0,branches=f?Object.values(f.languages).reduce((n,l)=>n+l.children.length,0):0;$("#statLanguages").textContent=langCount;$("#statBranches").textContent=branches;$("#statAge").textContent=f?formatAge((Date.now()-f.createdAt)/1000):"—";$("#pauseBtn").disabled=!f;$("#pauseBtn").textContent=f?(f.paused?t("resume"):t("pause")):t("pause");$("#plantBtn").disabled=false;
