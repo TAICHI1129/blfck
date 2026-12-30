@@ -730,7 +730,7 @@ function phonemeEditModal(f,l,mode){
  $("#confirmPhoneme").onclick=()=>{
   const raw=$("#phonemeSymbol").value.trim();
   if(graft){
-   const chunks=raw.split(/[,、;\\s]+/u).filter(Boolean);
+   const chunks=raw.split(/[,、;\s]+/u).filter(Boolean);
    const symbols=[...new Set(chunks.flatMap(chunk=>ipaSegments(chunk)))];
    if(!symbols.length){toast(t("invalidPhoneme"));return}
    const invalid=symbols.filter(symbol=>!knownPhonemeFeatures(symbol));
