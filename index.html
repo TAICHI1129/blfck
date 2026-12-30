@@ -141,7 +141,7 @@ function vowelFeatures(x){
 }
 const CONSONANT_FEATURES=(()=>{
  const m={};
- const add=(symbols,place,manner,voice,extra={})=>symbols.split(" ").forEach(symbol=>m[symbol]={kind:"consonant",syllabic:0,consonantal:1,place,manner,voice,nasal:manner==="nasal"?1:0,lateral:0,continuant:["fricative","approximant","lateral-approximant"].includes(manner)?1:0,sibilant:0,...extra});
+ const add=(symbols,place,manner,voice,extra={})=>symbols.split(" ").forEach(symbol=>m[symbol]={kind:"consonant",syllabic:0,consonantal:1,place,manner,labial:["bilabial","labiodental","labial-velar","labial-palatal"].includes(place)?1:0,coronal:["dental","alveolar","postalveolar","retroflex"].includes(place)?1:0,dorsal:["palatal","velar","uvular"].includes(place)?1:0,glottal:place==="glottal"?1:0,voice,nasal:manner==="nasal"?1:0,sonorant:["nasal","trill","tap","approximant","lateral-approximant"].includes(manner)?1:0,lateral:0,continuant:["fricative","approximant","lateral-approximant"].includes(manner)?1:0,strident:0,delayedRelease:manner==="affricate"?1:0,sibilant:0,...extra});
  add("p","bilabial","stop",0);add("b","bilabial","stop",1);add("t","alveolar","stop",0);add("d","alveolar","stop",1);
  add("ʈ","retroflex","stop",0);add("ɖ","retroflex","stop",1);add("c","palatal","stop",0);add("ɟ","palatal","stop",1);
  add("k","velar","stop",0);add("g","velar","stop",1);add("q","uvular","stop",0);add("ɢ","uvular","stop",1);add("ʔ","glottal","stop",0);
@@ -163,7 +163,7 @@ function segmentFeatures(segment,l){
  const base=baseSegment(segment),stored=l?.phonemeInventory?.find(item=>item.symbol===base)?.features;
  if(stored)return {...stored,long:String(segment).endsWith("ː")?1:0};
  const v=vowelFeatures(base);
- if(v)return {kind:"vowel",syllabic:1,height:v[0],backness:v[1],round:v[2],long:String(segment).endsWith("ː")?1:0};
+ if(v){const [height,backness,round]=v;return {kind:"vowel",syllabic:1,height,backness,high:height===3?1:0,closeMid:height===2?1:0,openMid:height===1?1:0,low:height===0?1:0,front:backness<0?1:0,central:backness===0?1:0,back:backness>0?1:0,round,long:String(segment).endsWith("ː")?1:0}}
  const c=CONSONANT_FEATURES[base];return c?{...c,long:0}:null;
 }
 function buildPhonemeInventory(vowels,consonants){return [...new Set([...(vowels||[]),...(consonants||[])])].map(symbol=>({symbol,features:segmentFeatures(symbol)})).filter(x=>x.features)}
