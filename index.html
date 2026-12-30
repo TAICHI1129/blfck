@@ -113,7 +113,7 @@ const WORDORDERS=["SOV","SVO","VSO","VOS","OVS","OSV"];
 const MORPH=["Isolating","Agglutinative","Fusional","Polysynthetic","Mixed"];
 const MEANINGS=["I","you","person","child","woman","man","water","fire","earth","sky","sun","moon","star","tree","leaf","seed","root","flower","bird","fish","dog","stone","mountain","river","house","food","hand","eye","heart","head","foot","night","day","wind","rain","snow","big","small","good","bad","eat","drink","see","hear","go","come","give","know","speak","sleep","die","live","one","two","three","many","not","who","what","where","this","that","and","in","on","with","new","old","red","white","black","green","name","language","finish","want","inside","behind","front","top","after","before","mother","father","road","boat","bird","egg"];
 const IPA_VOWELS=["i","y","ɨ","ʉ","ɯ","u","ɪ","ʏ","ʊ","e","ø","ɘ","ɵ","ɤ","o","ə","ɛ","œ","ɜ","ɞ","ʌ","ɔ","æ","ɐ","a","ɶ","ɑ","ɒ"];
-const IPA_CONS=["p","b","t","d","ʈ","ɖ","c","ɟ","k","g","q","ɢ","ʔ","m","ɱ","n","ɳ","ɲ","ŋ","ɴ","ʙ","r","ʀ","ⱱ","ɾ","ɽ","ɸ","β","f","v","θ","ð","s","z","ʃ","ʒ","ʂ","ʐ","ç","ʝ","x","ɣ","χ","ʁ","h","ɦ","ɬ","ɮ","j","ɰ","l","ɭ","ʎ","ʟ","w","ɥ"];
+const IPA_CONS=["p","b","t","d","ʈ","ɖ","c","ɟ","k","g","q","ɢ","ʔ","m","ɱ","n","ɳ","ɲ","ŋ","ɴ","ʙ","r","ʀ","ⱱ","ɾ","ɽ","ɸ","β","f","v","θ","ð","s","z","ʃ","ʒ","ʂ","ʐ","ç","ʝ","x","ɣ","χ","ʁ","h","ɦ","ɬ","ɮ","j","ɰ","l","ɭ","ʎ","ʟ","w","ɥ","t͡s","t͡ʃ","d͡ʒ","d͡z","p͡f","k͡x"];
 function randomName(vowels,cons){const pool=[...cons.filter(c=>!["ŋ","ɲ","ɴ","ʔ"].includes(c)),...vowels];let s="";let n=2+Math.floor(Math.random()*2);for(let i=0;i<n;i++){s+=pick(pool);if(Math.random()<.72)s+=pick(vowels);if(Math.random()<.18)s+=pick(cons.filter(c=>!["ŋ","ɲ","ɴ","ʔ"].includes(c)));}return s.charAt(0).toUpperCase()+s.slice(1)}
 function makeWord(v,c,pattern){let out="",last="";const tokens=pattern.match(/\(C\)|\(V\)|C|V/g)||["C","V"];for(const token of tokens){const optional=token.startsWith("(");if(optional&&Math.random()<.48)continue;const kind=optional?token[1]:token;if(kind==="C"){let x=pick(c);if(x===last&&c.length>1)x=pick(c.filter(y=>y!==last));out+=x;last=x}else{const x=pick(v);out+=x;last=x}}return normalizeRepeatedVowels(out,v)}
 function generateSeed(){const v=pick(VOWEL_SETS).slice(),c=pick(CONS_SETS).slice(),sy=pick(SYLLABLES),lexicon={};for(const m of [...new Set(MEANINGS)])lexicon[m]={id:uid(),form:makeWord(v,c,sy),meaning:m,pos:posFor(m),history:[]};const wordOrder=pick(WORDORDERS),morphology=pick(MORPH);return {vowels:v,consonants:c,syllables:sy,wordOrder,morphology,lexicon,stress:pick(["initial","penultimate","final","variable"]),cases:pick([0,2,3,4,6]),numbers:pick([1,2,3]),genders:pick([0,2,3]),tense:pick(["none","past-future","past-present-future"]),seedName:randomName(v,c)}}
@@ -172,7 +172,7 @@ function resolveFeatureBundle(target){
  if(target.kind==="vowel")d=Math.abs(f.height-target.height)*2.2+Math.abs(f.backness-target.backness)*1.1+Math.abs(f.round-target.round)*1.6;
  else d=(f.place===target.place?0:2.5)+(f.manner===target.manner?0:2.2)+(f.voice===target.voice?0:1.2)+(f.nasal===target.nasal?0:1.5)+(f.lateral===target.lateral?0:1.2)+(f.sibilant===target.sibilant?0:.7);
  if(d<bestDistance){bestDistance=d;best=symbol}}
- return bestDistance<=1.25?best:null;
+ return bestDistance<=1.7?best:null;
 }
 function changeFeature(segment,feature,value){const original=String(segment),long=original.endsWith("ː"),f=segmentFeatures(original);if(!f||!(feature in f))return original;const symbol=resolveFeatureBundle({...f,[feature]:value});return symbol?symbol+(long?"ː":""):original}
 function featureDistance(a,b){const x=segmentFeatures(a),y=segmentFeatures(b);if(!x||!y||x.kind!==y.kind)return Infinity;if(x.kind==="vowel")return Math.abs(x.height-y.height)*2.2+Math.abs(x.backness-y.backness)*1.1+Math.abs(x.round-y.round)*1.6;return (x.place===y.place?0:2.5)+(x.manner===y.manner?0:2.2)+(x.voice===y.voice?0:1.2)+(x.nasal===y.nasal?0:1.5)+(x.lateral===y.lateral?0:1.2)+(x.sibilant===y.sibilant?0:.7)}
@@ -197,10 +197,10 @@ function compileEnvironment(pattern,l){
   if(!condition)return true;
   if(condition.type==="boundary")return segment===null;
   if(segment===null)return false;
-  if(condition.type==="vowel")return (l.vowels||[]).includes(segment)||IPA_VOWELS.includes(segment);
-  if(condition.type==="consonant")return (l.consonants||[]).includes(segment)||IPA_CONS.includes(segment)||(!IPA_VOWELS.includes(segment)&&!(l.vowels||[]).includes(segment));
+  if(condition.type==="vowel")return (l.vowels||[]).includes(baseSegment(segment))||IPA_VOWELS.includes(baseSegment(segment));
+  if(condition.type==="consonant")return (l.consonants||[]).includes(baseSegment(segment))||IPA_CONS.includes(baseSegment(segment))||(!IPA_VOWELS.includes(baseSegment(segment))&&!(l.vowels||[]).includes(baseSegment(segment)));
   if(condition.type==="nasal")return "mnɲŋɳɴɱ".includes(segment);
-  if(condition.type==="frontVowel")return "iyɪʏeøɛœæɨ".includes(segment);
+  if(condition.type==="frontVowel")return "iyɪʏeøɛœæɨ".includes(baseSegment(segment));
   if(condition.type==="oneOf")return condition.values.includes(segment);
   return condition.value===segment;
  };
