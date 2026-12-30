@@ -168,7 +168,9 @@ function alive(f){return Object.values(f.languages).filter(l=>l.alive)}
 function ipaSegments(form){
  const raw=String(form||"");
  if(raw.includes("-"))return raw.split("-").filter(x=>x&&x!=="#"&&x!=="*");
- const symbols=[...IPA_CONS,...IPA_VOWELS].sort((a,b)=>b.length-a.length).map(x=>x.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\\\return raw.match(/t͡s|t͡ʃ|d͡ʒ|d͡z|p͡f|k͡x|(?:i|y|ɨ|ʉ|ɯ|u|ɪ|ʏ|ʊ|e|ø|ɘ|ɵ|ɤ|o|ə|ɛ|œ|ɜ|ɞ|ʌ|ɔ|æ|ɐ|a|ɶ|ɑ|ɒ)ː?|./gu)||[];"));\n const pattern=new RegExp("(?: "+symbols.join("|")+")(?:(?:ʰ|ʷ|ʲ|ˠ|ˤ|ʼ|̥|̬|̃|̩|̯)+)?ː?|.","gu");\n return raw.match(pattern)||[];
+ const symbols=[...IPA_CONS,...IPA_VOWELS].sort((a,b)=>b.length-a.length);
+ const pattern=new RegExp("(?:"+symbols.join("|")+")(?:(?:ʰ|ʷ|ʲ|ˠ|ˤ|ʼ|̥|̬|̃|̩|̯)+)?ː?|.","gu");
+ return raw.match(pattern)||[];
 }
 function encodeSegments(segments){return "#-"+segments.filter(x=>x&&x!=="#"&&x!=="*").join("-")+"-*"}
 function displayForm(form){return ipaSegments(form).join("")}
@@ -195,7 +197,7 @@ const CONSONANT_FEATURES=(()=>{
  add("ɬ","alveolar","fricative",0,{lateral:1});add("ɮ","alveolar","fricative",1,{lateral:1});
  add("j","palatal","approximant",1);add("ɰ","velar","approximant",1);add("w","labial-velar","approximant",1);add("ɥ","labial-palatal","approximant",1);
  add("l","alveolar","lateral-approximant",1,{lateral:1});add("ɭ","retroflex","lateral-approximant",1,{lateral:1});add("ʎ","palatal","lateral-approximant",1,{lateral:1});add("ʟ","velar","lateral-approximant",1,{lateral:1});
- add("t͡s","alveolar","affricate",0,{sibilant:1});add("t͡ʃ","postalveolar","affricate",0,{sibilant:1});add("d͡ʒ","postalveolar","affricate",1,{sibilant:1});add("d͡z","alveolar","affricate",1,{sibilant:1});add("p͡f","labiodental","affricate",0);add("k͡x","velar","affricate",0);
+ add("t͡s","alveolar","affricate",0,{sibilant:1});add("d͡z","alveolar","affricate",1,{sibilant:1});add("t͡ʃ","postalveolar","affricate",0,{sibilant:1});add("d͡ʒ","postalveolar","affricate",1,{sibilant:1});add("ʈ͡ʂ","retroflex","affricate",0,{sibilant:1});add("ɖ͡ʐ","retroflex","affricate",1,{sibilant:1});add("t͡ɕ","alveolar","affricate",0,{sibilant:1});add("d͡ʑ","alveolar","affricate",1,{sibilant:1});add("t͡ɬ","alveolar","affricate",0,{lateral:1});add("d͡ɮ","alveolar","affricate",1,{lateral:1});add("p͡f","labiodental","affricate",0);add("k͡x","velar","affricate",0);add("ɡ͡ɣ","velar","affricate",1);
  return m;
 })();
 function baseSegment(segment){return String(segment||"").replace(/ː$/u,"")}
