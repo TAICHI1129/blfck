@@ -139,6 +139,44 @@ function vowelFeatures(x){
  const f={i:[3,-2,0],y:[3,-2,1],ɨ:[3,0,0],ʉ:[3,0,1],ɯ:[3,2,0],u:[3,2,1],ɪ:[2,-2,0],ʏ:[2,-2,1],ʊ:[2,2,1],e:[2,-2,0],ø:[2,-2,1],ɘ:[2,0,0],ɵ:[2,0,1],ɤ:[2,2,0],o:[2,2,1],ə:[1,0,0],ɛ:[1,-2,0],œ:[1,-2,1],ɜ:[1,0,0],ɞ:[1,0,1],ʌ:[1,1,0],ɔ:[1,2,1],æ:[0,-2,0],ɐ:[0,0,0],a:[0,0,0],ɶ:[0,-2,1],ɑ:[0,2,0],ɒ:[0,2,1]};
  return f[x]||null;
 }
+const CONSONANT_FEATURES=(()=>{
+ const m={};
+ const add=(symbols,place,manner,voice,extra={})=>symbols.split(" ").forEach(symbol=>m[symbol]={kind:"consonant",syllabic:0,consonantal:1,place,manner,voice,nasal:manner==="nasal"?1:0,lateral:0,continuant:["fricative","approximant","lateral-approximant"].includes(manner)?1:0,sibilant:0,...extra});
+ add("p","bilabial","stop",0);add("b","bilabial","stop",1);add("t","alveolar","stop",0);add("d","alveolar","stop",1);
+ add("ʈ","retroflex","stop",0);add("ɖ","retroflex","stop",1);add("c","palatal","stop",0);add("ɟ","palatal","stop",1);
+ add("k","velar","stop",0);add("g","velar","stop",1);add("q","uvular","stop",0);add("ɢ","uvular","stop",1);add("ʔ","glottal","stop",0);
+ add("m","bilabial","nasal",1);add("ɱ","labiodental","nasal",1);add("n","alveolar","nasal",1);add("ɳ","retroflex","nasal",1);add("ɲ","palatal","nasal",1);add("ŋ","velar","nasal",1);add("ɴ","uvular","nasal",1);
+ add("ʙ","bilabial","trill",1);add("r","alveolar","trill",1);add("ʀ","uvular","trill",1);add("ⱱ","labiodental","tap",1);add("ɾ","alveolar","tap",1);add("ɽ","retroflex","tap",1);
+ add("ɸ","bilabial","fricative",0);add("β","bilabial","fricative",1);add("f","labiodental","fricative",0);add("v","labiodental","fricative",1);
+ add("θ","dental","fricative",0);add("ð","dental","fricative",1);add("s","alveolar","fricative",0,{sibilant:1});add("z","alveolar","fricative",1,{sibilant:1});
+ add("ʃ","postalveolar","fricative",0,{sibilant:1});add("ʒ","postalveolar","fricative",1,{sibilant:1});add("ʂ","retroflex","fricative",0,{sibilant:1});add("ʐ","retroflex","fricative",1,{sibilant:1});
+ add("ç","palatal","fricative",0);add("ʝ","palatal","fricative",1);add("x","velar","fricative",0);add("ɣ","velar","fricative",1);
+ add("χ","uvular","fricative",0);add("ʁ","uvular","fricative",1);add("h","glottal","fricative",0);add("ɦ","glottal","fricative",1);
+ add("ɬ","alveolar","fricative",0,{lateral:1});add("ɮ","alveolar","fricative",1,{lateral:1});
+ add("j","palatal","approximant",1);add("ɰ","velar","approximant",1);add("w","labial-velar","approximant",1);add("ɥ","labial-palatal","approximant",1);
+ add("l","alveolar","lateral-approximant",1,{lateral:1});add("ɭ","retroflex","lateral-approximant",1,{lateral:1});add("ʎ","palatal","lateral-approximant",1,{lateral:1});add("ʟ","velar","lateral-approximant",1,{lateral:1});
+ add("t͡s","alveolar","affricate",0,{sibilant:1});add("t͡ʃ","postalveolar","affricate",0,{sibilant:1});add("d͡ʒ","postalveolar","affricate",1,{sibilant:1});add("d͡z","alveolar","affricate",1,{sibilant:1});add("p͡f","labiodental","affricate",0);add("k͡x","velar","affricate",0);
+ return m;
+})();
+function baseSegment(segment){return String(segment||"").replace(/ː$/u,"")}
+function segmentFeatures(segment){
+ const base=baseSegment(segment),v=vowelFeatures(base);
+ if(v)return {kind:"vowel",syllabic:1,height:v[0],backness:v[1],round:v[2],long:String(segment).endsWith("ː")?1:0};
+ const c=CONSONANT_FEATURES[base];return c?{...c,long:0}:null;
+}
+function buildPhonemeInventory(vowels,consonants){return [...new Set([...(vowels||[]),...(consonants||[])])].map(symbol=>({symbol,features:segmentFeatures(symbol)})).filter(x=>x.features)}
+function syncPhonemeInventory(l){l.phonemeInventory=buildPhonemeInventory(l.vowels,l.consonants)}
+function resolveFeatureBundle(target){
+ const symbols=target.kind==="vowel"?IPA_VOWELS:Object.keys(CONSONANT_FEATURES);let best=null,bestDistance=Infinity;
+ for(const symbol of symbols){const f=segmentFeatures(symbol);if(!f||f.kind!==target.kind)continue;let d=0;
+ if(target.kind==="vowel")d=Math.abs(f.height-target.height)*2.2+Math.abs(f.backness-target.backness)*1.1+Math.abs(f.round-target.round)*1.6;
+ else d=(f.place===target.place?0:2.5)+(f.manner===target.manner?0:2.2)+(f.voice===target.voice?0:1.2)+(f.nasal===target.nasal?0:1.5)+(f.lateral===target.lateral?0:1.2)+(f.sibilant===target.sibilant?0:.7);
+ if(d<bestDistance){bestDistance=d;best=symbol}}
+ return bestDistance<=1.25?best:null;
+}
+function changeFeature(segment,feature,value){const original=String(segment),long=original.endsWith("ː"),f=segmentFeatures(original);if(!f||!(feature in f))return original;const symbol=resolveFeatureBundle({...f,[feature]:value});return symbol?symbol+(long?"ː":""):original}
+function featureDistance(a,b){const x=segmentFeatures(a),y=segmentFeatures(b);if(!x||!y||x.kind!==y.kind)return Infinity;if(x.kind==="vowel")return Math.abs(x.height-y.height)*2.2+Math.abs(x.backness-y.backness)*1.1+Math.abs(x.round-y.round)*1.6;return (x.place===y.place?0:2.5)+(x.manner===y.manner?0:2.2)+(x.voice===y.voice?0:1.2)+(x.nasal===y.nasal?0:1.5)+(x.lateral===y.lateral?0:1.2)+(x.sibilant===y.sibilant?0:.7)}
+
 function weightedPick(items){const total=items.reduce((n,x)=>n+x.weight,0);let r=Math.random()*total;for(const x of items){r-=x.weight;if(r<=0)return x}return items[items.length-1]}
 function frontVowels(l){return (l.vowels||[]).filter(x=>"iyɪʏeøɛœæɨ".includes(x))}
 function compileEnvironment(pattern,l){
