@@ -188,9 +188,9 @@ function applyLexical(l,f){
  const shifts=[["sun","day"],["moon","night"],["head","leader"],["heart","spirit"],["root","origin"],["leaf","page"],["seed","child"],["path","way"],["hand","help"],["eye","see"],["mouth","speak"],["fire","heat"],["water","river"],["house","home"],["white","bright"],["black","dark"]];
  const eligible=words.filter(w=>shifts.some(p=>p.includes(w.meaning)));
  if(Math.random()<.3&&eligible.length){
-  const w=pick(eligible),pair=shifts.find(p=>p.includes(w.meaning)),old=w.meaning;
-  w.meaning=pair.find(x=>x!==old);w.history??=[];w.history.push("semantic extension");
-  addEvent(f,"semanticChange",l.id,old+" → "+w.meaning+" (semantic extension)");
+  const w=pick(eligible),pair=shifts.find(p=>p.includes(w.meaning)),old=w.meaning,next=pair.find(x=>x!==old);
+  w.senses=[...new Set([...(w.senses||[old]),next])];w.history??=[];w.history.push("semantic extension");
+  addEvent(f,"semanticChange",l.id,old+" → "+old+" + "+next+" (polysemy / semantic extension)");
  }else{
   const meanings=["to build","to think","to laugh","to swim","to carry","to burn","to hunt","to remember","to sing","to turn","to open","to close","to fall","to grow","to shine","to fear"];
   const missing=meanings.filter(m=>!l.lexicon[m]);if(!missing.length)return;
@@ -199,6 +199,26 @@ function applyLexical(l,f){
   addEvent(f,"newWord",l.id,meaning+" (lexical innovation)");
  }
  l.divergence+=.2;
+}
+function applyBorrowing(l,f){
+ const others=alive(f).filter(x=>x.id!==l.id&&Math.abs(x.generation-l.generation)<=1);
+ if(!others.length)return;
+ const donor=pick(others),source=pick(Object.values(donor.lexicon));
+ if(!source||!source.meaning)return;
+ const donorV=new Set(donor.vowels||[]),donorC=new Set(donor.consonants||[]);
+ const targetV=l.vowels,targetC=l.consonants;
+ const vf=x=>{const front="iyɪʏeøɛœæ",back="uʊoɔɯɤɑɒ",high="iuɪʊyʏɨʉɯ",low="aæɑɒɐ";return {height:high.includes(x)?3:low.includes(x)?1:2,back:front.includes(x)?-1:back.includes(x)?1:0}};
+ const cf=x=>/[ptkbdgqʔcɟ]/u.test(x)?"stop":/[mnɲŋɳɴɱ]/u.test(x)?"nasal":/[fszʃʒʂʐxɣχʁθðhvçʝ]/u.test(x)?"fricative":/[lrɾɽʎʟ]/u.test(x)?"liquid":/[wjɥɰ]/u.test(x)?"glide":"other";
+ const segments=source.form.match(/t͡ʃ|d͡ʒ|./gu)||[...source.form];
+ const form=segments.map(x=>{
+  if(targetV.includes(x)||targetC.includes(x))return x;
+  if(donorV.has(x)){const f=vf(x);return targetV.slice().sort((a,b)=>(Math.abs(vf(a).height-f.height)+Math.abs(vf(a).back-f.back))-(Math.abs(vf(b).height-f.height)+Math.abs(vf(b).back-f.back)))[0]||pick(targetV)}
+  if(donorC.has(x)){const same=targetC.filter(y=>cf(y)===cf(x));return pick(same.length?same:targetC)}
+  return x;
+ }).join("");
+ const key=source.meaning+"#loan-"+uid();
+ l.lexicon[key]={id:uid(),form,meaning:source.meaning,pos:source.pos||"other",history:["lexical borrowing"],borrowedFrom:donor.name};
+ l.divergence+=.12;addEvent(f,"borrow",l.id,source.meaning+" borrowed from "+donor.name);
 }
 function splitLanguage(f,parent){
  if(!parent.alive||Object.keys(f.languages).length>=120||parent.generation>=7||parent.children.length>=3)return;
@@ -215,6 +235,7 @@ function tickFamily(f){
   applySoundChange(l,f);
   if(Math.random()<.3)applyGrammar(l,f);
   if(Math.random()<.38)applyLexical(l,f);
+  if(Math.random()<.08)applyBorrowing(l,f);
   if(l.divergence>=6.5+Math.random()*3.5&&Object.keys(f.languages).length<120)splitLanguage(f,l);
  }
  const interval=180000/(f.speed||speed||1);
@@ -228,7 +249,7 @@ renderLanguageList();renderEvents(f?.events||[],"fullHistory");$("#treeCaption")
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function renderTree(f){const nodes=Object.values(f.languages);const levels={};nodes.forEach(n=>(levels[n.generation]??=[]).push(n));const max=Math.max(...nodes.map(n=>n.generation),0),width=Math.max(700,...Object.values(levels).reduce((m,a)=>Math.max(m,a.length*170),0)+80),height=Math.max(340,(max+1)*100+60);const positions={};for(let g=0;g<=max;g++){const arr=levels[g]||[];arr.forEach((n,i)=>positions[n.id]={x:width*(i+1)/(arr.length+1),y:45+g*95})}
 let lines="";nodes.forEach(n=>n.children.forEach(id=>{if(positions[id]){const a=positions[n.id],b=positions[id],mid=(a.y+b.y)/2;lines+='<path class="branch-line" d="M '+a.x+' '+(a.y+10)+' C '+a.x+' '+mid+', '+b.x+' '+mid+', '+b.x+' '+(b.y-10)+'"/>'}}));let circles=nodes.map(n=>{const p=positions[n.id],sel=n.id===selectedLanguageId;return '<g class="tree-node '+(n.generation===0?'root':'')+' '+(sel?'selected':'')+'" data-node="'+n.id+'" transform="translate('+p.x+','+p.y+')"><circle r="'+(n.generation===0?11:8)+'"/><text text-anchor="middle" y="27">'+esc(n.name)+'</text></g>'}).join("");$("#treeWrap").innerHTML='<svg viewBox="0 0 '+width+' '+height+'" role="img" aria-label="Language family tree">'+lines+circles+'</svg>';$$("[data-node]").forEach(n=>n.onclick=()=>{selectedLanguageId=n.dataset.node;renderTree(f);renderLanguageDetail(f)})}
-function renderLanguageDetail(f){const l=f.languages[selectedLanguageId];if(!l)return;const anc=l.ancestor?f.languages[l.ancestor]?.name:t("root");const html='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong style="font-size:19px">'+esc(l.name)+'</strong><span class="chip">'+(l.generation===0?t("proto"):"G"+l.generation)+'</span></div><p style="margin:7px 0 13px">'+t("ancestor")+": "+esc(anc)+'</p><div class="chips"><span class="chip">'+esc(l.wordOrder)+'</span><span class="chip">'+esc(l.morphology)+'</span><span class="chip">'+l.vowels.length+" "+t("vowels")+'</span><span class="chip">'+l.consonants.length+" "+t("consonants")+'</span></div><div style="margin-top:13px"><small style="color:var(--muted)">'+t("phonology")+'</small><p style="margin-top:3px">'+esc(l.vowels.join(" · "))+'<br>'+esc(l.consonants.join(" · "))+'</p></div><div style="margin-top:10px"><small style="color:var(--muted)">'+t("vocabulary")+' · '+Object.keys(l.lexicon).length+'</small><div style="max-height:115px;overflow:auto"><table class="vocab"><tbody>'+Object.values(l.lexicon).slice(0,7).map(w=>'<tr><td>'+esc(w.meaning)+'</td><td><strong>'+esc(w.form)+'</strong></td></tr>').join("")+'</tbody></table></div></div>';$("#languageDetail").innerHTML=html}
+function renderLanguageDetail(f){const l=f.languages[selectedLanguageId];if(!l)return;const anc=l.ancestor?f.languages[l.ancestor]?.name:t("root");const html='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong style="font-size:19px">'+esc(l.name)+'</strong><span class="chip">'+(l.generation===0?t("proto"):"G"+l.generation)+'</span></div><p style="margin:7px 0 13px">'+t("ancestor")+": "+esc(anc)+'</p><div class="chips"><span class="chip">'+esc(l.wordOrder)+'</span><span class="chip">'+esc(l.morphology)+'</span><span class="chip">'+l.vowels.length+" "+t("vowels")+'</span><span class="chip">'+l.consonants.length+" "+t("consonants")+'</span></div><div style="margin-top:13px"><small style="color:var(--muted)">'+t("phonology")+'</small><p style="margin-top:3px">'+esc(l.vowels.join(" · "))+'<br>'+esc(l.consonants.join(" · "))+'</p></div><div style="margin-top:10px"><small style="color:var(--muted)">'+t("vocabulary")+' · '+Object.keys(l.lexicon).length+'</small><div style="max-height:115px;overflow:auto"><table class="vocab"><tbody>'+Object.values(l.lexicon).slice(0,7).map(w=>'<tr><td>'+esc((w.senses||[w.meaning]).join(" / "))+'</td><td><strong>'+esc(w.form)+'</strong></td></tr>').join("")+'</tbody></table></div></div>';$("#languageDetail").innerHTML=html}
 function renderEvents(events,target){const el=$("#"+target);if(!events.length){el.innerHTML='<p>'+t("noHistory")+'</p>';return}el.innerHTML=events.slice(0,target==="fullHistory"?250:6).map(e=>'<div class="event"><i></i><div><strong>'+esc(t(e.type)||t("unknown"))+'</strong><div>'+esc(e.detail||"")+'</div><time>'+new Date(e.at).toLocaleString(lang==="ja"?"ja-JP":"en-US")+'</time></div></div>').join("")}
 function renderLanguageList(){const f=active();if(!f){$("#languageTable").innerHTML='<p>'+t("noLanguages")+'</p>';return}const rows=Object.values(f.languages).map(l=>'<tr><td><button class="btn" style="padding:5px 9px" data-goto="'+l.id+'">'+esc(l.name)+'</button></td><td>'+l.generation+'</td><td>'+esc(l.wordOrder)+'</td><td>'+esc(l.morphology)+'</td><td>'+Object.keys(l.lexicon).length+'</td></tr>').join("");$("#languageTable").innerHTML='<table class="vocab"><thead><tr><th>'+t("language")+'</th><th>Gen.</th><th>'+t("wordOrder")+'</th><th>'+t("morphology")+'</th><th>'+t("vocabulary")+'</th></tr></thead><tbody>'+rows+'</tbody></table>';$$("[data-goto]").forEach(b=>b.onclick=()=>{selectedLanguageId=b.dataset.goto;showView("garden");render()})}
 function showView(v){currentView=v;["garden","languages","history","settings"].forEach(x=>$("#"+x+"View").classList.toggle("hidden",x!==v));$$("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===v))}
