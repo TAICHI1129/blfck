@@ -178,6 +178,90 @@ function addEnvironmentMapRule(rules,l,id,title,weight,mapping,environment,contr
  const context=compileEnvironment(environment,l);
  rules.push({id,title,weight,match:(a,i)=>Object.prototype.hasOwnProperty.call(mapping,a[i])&&context(a,i),change:(a,i)=>mapping[a[i]],description:environment,contrastive});
 }
+function phonologicalClass(segment,l){
+ if(segment===null)return "#";
+ if((l.vowels||[]).includes(segment)||IPA_VOWELS.includes(segment))return "V";
+ return "C";
+}
+function discoverSoundChangeCandidate(words,l){
+ if(!words.length)return null;
+ // A is a temporary sample table: one lexical item and one randomly selected segment.
+ const sampleWord=words[Math.floor(Math.random()*words.length)];
+ const sampleSegments=ipaSegments(sampleWord.form);
+ if(!sampleSegments.length)return null;
+ const focusIndex=Math.floor(Math.random()*sampleSegments.length);
+ const source=sampleSegments[focusIndex];
+ const left=focusIndex?sampleSegments[focusIndex-1]:null;
+ const right=focusIndex<sampleSegments.length-1?sampleSegments[focusIndex+1]:null;
+ const environment=phonologicalClass(left,l)+"_"+phonologicalClass(right,l);
+ const context=compileEnvironment(environment,l);
+ const pathways=[
+  {from:"p",to:"b",process:"Intervocalic voicing",expected:"V_V"},
+  {from:"t",to:"d",process:"Intervocalic voicing",expected:"V_V"},
+  {from:"k",to:"g",process:"Intervocalic voicing",expected:"V_V"},
+  {from:"f",to:"v",process:"Intervocalic voicing",expected:"V_V"},
+  {from:"s",to:"z",process:"Intervocalic voicing",expected:"V_V"},
+  {from:"ʃ",to:"ʒ",process:"Intervocalic voicing",expected:"V_V"},
+  {from:"θ",to:"ð",process:"Intervocalic voicing",expected:"V_V"},
+  {from:"p",to:"ɸ",process:"Intervocalic lenition",expected:"V_V"},
+  {from:"b",to:"β",process:"Intervocalic lenition",expected:"V_V"},
+  {from:"t",to:"θ",process:"Intervocalic lenition",expected:"V_V"},
+  {from:"d",to:"ð",process:"Intervocalic lenition",expected:"V_V"},
+  {from:"k",to:"x",process:"Intervocalic lenition",expected:"V_V"},
+  {from:"g",to:"ɣ",process:"Intervocalic lenition",expected:"V_V"},
+  {from:"b",to:"p",process:"Final devoicing",expected:"_#"},
+  {from:"d",to:"t",process:"Final devoicing",expected:"_#"},
+  {from:"g",to:"k",process:"Final devoicing",expected:"_#"},
+  {from:"v",to:"f",process:"Final devoicing",expected:"_#"},
+  {from:"z",to:"s",process:"Final devoicing",expected:"_#"},
+  {from:"ʒ",to:"ʃ",process:"Final devoicing",expected:"_#"},
+  {from:"ð",to:"θ",process:"Final devoicing",expected:"_#"},
+  {from:"t",to:"t͡ʃ",process:"Palatalization",expected:"_FRONT"},
+  {from:"d",to:"d͡ʒ",process:"Palatalization",expected:"_FRONT"},
+  {from:"k",to:"c",process:"Palatalization",expected:"_FRONT"},
+  {from:"g",to:"ɟ",process:"Palatalization",expected:"_FRONT"},
+  {from:"s",to:"ʃ",process:"Palatalization",expected:"_FRONT"},
+  {from:"n",to:"ɲ",process:"Palatalization",expected:"_FRONT"},
+  {from:"z",to:"ʒ",process:"Sibilant retraction",expected:"_FRONT"},
+  {from:"x",to:"ç",process:"Fricative fronting",expected:"_"},
+  {from:"ç",to:"i",process:"Fricative vocalization",expected:"_"},
+  {from:"w",to:"u",process:"Glide vocalization",expected:"_"},
+  {from:"u",to:"w",process:"Glide formation",expected:"_"},
+  {from:"u",to:"v",process:"Labiodentalization",expected:"_"},
+  {from:"v",to:"u",process:"Fricative vocalization",expected:"_"},
+  {from:"d͡ʒ",to:"j",process:"Deaffrication",expected:"_"},
+  {from:"j",to:"d͡ʒ",process:"Affrication",expected:"_"}
+ ];
+ const candidates=pathways.filter(p=>p.from===source&&
+  (p.expected==="_"||compileEnvironment(p.expected,l)(sampleSegments,focusIndex))&&
+  p.to!==source&&
+  (IPA_VOWELS.includes(p.to)?!(l.vowels||[]).includes(p.to):!(l.consonants||[]).includes(p.to)));
+ if(!candidates.length)return null;
+ const selected=pick(candidates);
+ const support=words.filter(w=>{
+  const segments=ipaSegments(w.form);
+  return segments.some((segment,index)=>segment===source&&context(segments,index));
+ });
+ const distinctSupport=new Set(support.map(w=>w.id||w.meaning||w.form));
+ // A single accidental example is not enough to establish a productive pattern.
+ if(distinctSupport.size<2)return null;
+ return {source,target:selected.to,environment,process:selected.process,support:support.length,sampleWord:sampleWord.form,sampleIndex:focusIndex};
+}
+function addDiscoveredSoundChange(rules,words,l){
+ const candidate=discoverSoundChangeCandidate(words,l);
+ if(!candidate)return;
+ const id="discovered-"+candidate.process.toLowerCase().replace(/[^a-z]+/g,"-")+"-"+candidate.source+"-"+candidate.target;
+ if(rules.some(rule=>rule.id===id&&rule.description===candidate.environment))return;
+ const context=compileEnvironment(candidate.environment,l);
+ const supportFactor=Math.min(1.5,candidate.support/3);
+ rules.push({
+  id,title:candidate.process+" ("+candidate.source+" → "+candidate.target+")",
+  weight:.34*supportFactor,
+  match:(segments,index)=>segments[index]===candidate.source&&context(segments,index),
+  change:()=>candidate.target,description:candidate.environment,contrastive:true,
+  discovered:true,support:candidate.support,sampleWord:candidate.sampleWord
+ });
+}
 function applySoundChange(l,f){
  const words=Object.values(l.lexicon),V=l.vowels||[],C=l.consonants||[];
  if(!words.length)return;
@@ -228,14 +312,16 @@ function applySoundChange(l,f){
   add("cluster-epenthesis","Epenthesis in consonant clusters",.35,(a,i)=>i<a.length-1&&hasC(a[i])&&hasC(a[i+1]),(a,i)=>"ə","C_C");
  if(words.some(w=>{const a=ipaSegments(w.form);return a.length>2&&hasC(a[a.length-2])&&hasC(a[a.length-1])}))
   add("final-cluster-reduction","Final cluster reduction",.3,(a,i)=>i===a.length-1&&i>0&&hasC(a[i])&&hasC(a[i-1]),(a,i)=>"","CC_#",true);
+ addDiscoveredSoundChange(rules,words,l);
  if(!rules.length){addEvent(f,"soundChange",l.id,"No attested rule environment is currently available in this lexicon");return}
  const rule=weightedPick(rules),beforeForms=words.map(w=>ipaSegments(w.form)),beforeSegments=new Set(beforeForms.flat()),beforeC=new Set(C),beforeV=new Set(V);
  let affected=0;
  for(const w of words){
   const a=ipaSegments(w.form),out=[];let wordChanged=false;
   const diffuseMerger=rule.id!=="vowel-merger"||Math.random()<.3;
+  const diffuseDiscovered=!rule.discovered||Math.random()<.38;
   for(let i=0;i<a.length;i++){
-   if(diffuseMerger&&rule.match(a,i)){const replacement=rule.change(a,i);if(replacement!==a[i]){affected++;wordChanged=true;if(replacement)out.push(replacement);continue}}
+   if(diffuseMerger&&diffuseDiscovered&&rule.match(a,i)){const replacement=rule.change(a,i);if(replacement!==a[i]){affected++;wordChanged=true;if(replacement)out.push(replacement);continue}}
    out.push(a[i]);
   }
   w.form=out.join("");
@@ -254,7 +340,7 @@ function applySoundChange(l,f){
   l.allophonicRules.push({id:rule.id,order:l.allophonicRules.length+1,year:(f.simulatedYears||0)+100,environment:rule.description,affected});
  }
  l.soundChangeHistory??=[];
- const record={id:rule.id,order:l.soundChangeHistory.length+1,year:(f.simulatedYears||0)+100,affected,environment:rule.description,contrastive:rule.contrastive};
+ const record={id:rule.id,order:l.soundChangeHistory.length+1,year:(f.simulatedYears||0)+100,affected,environment:rule.description,contrastive:rule.contrastive,...(rule.discovered?{discovered:true,support:rule.support,sampleWord:rule.sampleWord}: {})};
  l.soundChangeHistory.push(record);
  l.divergence+=Math.min(.9,.2+affected/Math.max(1,words.length)*.7);
  addEvent(f,"soundChange",l.id,rule.title+" / "+rule.description+" ("+affected+" segment tokens affected; change "+record.order+")");
