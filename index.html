@@ -159,23 +159,25 @@ const CONSONANT_FEATURES=(()=>{
  return m;
 })();
 function baseSegment(segment){return String(segment||"").replace(/ː$/u,"")}
-function segmentFeatures(segment){
- const base=baseSegment(segment),v=vowelFeatures(base);
+function segmentFeatures(segment,l){
+ const base=baseSegment(segment),stored=l?.phonemeInventory?.find(item=>item.symbol===base)?.features;
+ if(stored)return {...stored,long:String(segment).endsWith("ː")?1:0};
+ const v=vowelFeatures(base);
  if(v)return {kind:"vowel",syllabic:1,height:v[0],backness:v[1],round:v[2],long:String(segment).endsWith("ː")?1:0};
  const c=CONSONANT_FEATURES[base];return c?{...c,long:0}:null;
 }
 function buildPhonemeInventory(vowels,consonants){return [...new Set([...(vowels||[]),...(consonants||[])])].map(symbol=>({symbol,features:segmentFeatures(symbol)})).filter(x=>x.features)}
 function syncPhonemeInventory(l){l.phonemeInventory=buildPhonemeInventory(l.vowels,l.consonants)}
-function resolveFeatureBundle(target){
+function resolveFeatureBundle(target,l){
  const symbols=target.kind==="vowel"?IPA_VOWELS:Object.keys(CONSONANT_FEATURES);let best=null,bestDistance=Infinity;
- for(const symbol of symbols){const f=segmentFeatures(symbol);if(!f||f.kind!==target.kind)continue;let d=0;
+ for(const symbol of symbols){const f=segmentFeatures(symbol,l);if(!f||f.kind!==target.kind)continue;let d=0;
  if(target.kind==="vowel")d=Math.abs(f.height-target.height)*2.2+Math.abs(f.backness-target.backness)*1.1+Math.abs(f.round-target.round)*1.6;
  else d=(f.place===target.place?0:2.5)+(f.manner===target.manner?0:2.2)+(f.voice===target.voice?0:1.2)+(f.nasal===target.nasal?0:1.5)+(f.lateral===target.lateral?0:1.2)+(f.sibilant===target.sibilant?0:.7);
  if(d<bestDistance){bestDistance=d;best=symbol}}
  return bestDistance<=1.7?best:null;
 }
-function changeFeature(segment,feature,value){const original=String(segment),long=original.endsWith("ː"),f=segmentFeatures(original);if(!f||!(feature in f))return original;const symbol=resolveFeatureBundle({...f,[feature]:value});return symbol?symbol+(long?"ː":""):original}
-function featureDistance(a,b){const x=segmentFeatures(a),y=segmentFeatures(b);if(!x||!y||x.kind!==y.kind)return Infinity;if(x.kind==="vowel")return Math.abs(x.height-y.height)*2.2+Math.abs(x.backness-y.backness)*1.1+Math.abs(x.round-y.round)*1.6;return (x.place===y.place?0:2.5)+(x.manner===y.manner?0:2.2)+(x.voice===y.voice?0:1.2)+(x.nasal===y.nasal?0:1.5)+(x.lateral===y.lateral?0:1.2)+(x.sibilant===y.sibilant?0:.7)}
+function changeFeature(segment,feature,value,l){const original=String(segment),long=original.endsWith("ː"),f=segmentFeatures(original,l);if(!f||!(feature in f))return original;const symbol=resolveFeatureBundle({...f,[feature]:value},l);return symbol?symbol+(long?"ː":""):original}
+function featureDistance(a,b,sourceLanguage,targetLanguage=sourceLanguage){const x=segmentFeatures(a,sourceLanguage),y=segmentFeatures(b,targetLanguage);if(!x||!y||x.kind!==y.kind)return Infinity;if(x.kind==="vowel")return Math.abs(x.height-y.height)*2.2+Math.abs(x.backness-y.backness)*1.1+Math.abs(x.round-y.round)*1.6;return (x.place===y.place?0:2.5)+(x.manner===y.manner?0:2.2)+(x.voice===y.voice?0:1.2)+(x.nasal===y.nasal?0:1.5)+(x.lateral===y.lateral?0:1.2)+(x.sibilant===y.sibilant?0:.7)}
 
 function weightedPick(items){const total=items.reduce((n,x)=>n+x.weight,0);let r=Math.random()*total;for(const x of items){r-=x.weight;if(r<=0)return x}return items[items.length-1]}
 function frontVowels(l){return (l.vowels||[]).filter(x=>"iyɪʏeøɛœæɨ".includes(x))}
@@ -227,8 +229,8 @@ function applySoundChange(l,f){
  const add=(id,title,weight,match,change,description,contrastive=true,featureChange=null)=>rules.push({id,title,weight,match,change,description,contrastive,featureChange});
  const addFeatureRule=(id,title,weight,feature,from,to,environment,kind,predicate=()=>true)=>{
   const context=compileEnvironment(environment,l);
-  const match=(a,i)=>{const current=baseSegment(a[i]),bundle=segmentFeatures(current);return !!bundle&&bundle.kind===kind&&bundle[feature]===from&&predicate(bundle,current,a,i)&&context(a,i)&&changeFeature(a[i],feature,to)!==a[i]};
-  if(words.some(w=>ipaSegments(w.form).some((x,i,a)=>match(a,i))))add(id,title,weight,match,(a,i)=>changeFeature(a[i],feature,to),environment,true,{feature,from,to});
+  const match=(a,i)=>{const current=baseSegment(a[i]),bundle=segmentFeatures(current,l);return !!bundle&&bundle.kind===kind&&bundle[feature]===from&&predicate(bundle,current,a,i)&&context(a,i)&&changeFeature(a[i],feature,to,l)!==a[i]};
+  if(words.some(w=>ipaSegments(w.form).some((x,i,a)=>match(a,i))))add(id,title,weight,match,(a,i)=>changeFeature(a[i],feature,to,l),environment,true,{feature,from,to});
  };
  // Voicing and devoicing are changes to the [voice] feature, restricted to obstruents.
  const obstruent=b=>b&&b.kind==="consonant"&&["stop","fricative","affricate"].includes(b.manner);
@@ -242,31 +244,31 @@ function applySoundChange(l,f){
  // Palatalization changes place (and, where appropriate, manner) before front vowels.
  const front=compileEnvironment("_FRONT",l);
  const palatalized=(a,i)=>{
-  const source=baseSegment(a[i]),b=segmentFeatures(source);if(!b||b.kind!=="consonant"||!front(a,i))return a[i];
+  const source=baseSegment(a[i]),b=segmentFeatures(source,l);if(!b||b.kind!=="consonant"||!front(a,i))return a[i];
   const target={...b};
   if(b.place==="velar")target.place="palatal";
   else if(b.place==="alveolar"&&b.manner==="stop"){target.place="postalveolar";target.manner="affricate"}
   else if(b.place==="alveolar"&&b.manner==="fricative")target.place="postalveolar";
   else if(b.place==="alveolar"&&b.manner==="nasal")target.place="palatal";
   else return a[i];
-  const result=resolveFeatureBundle(target);return result?result+(a[i].endsWith("ː")?"ː":""):a[i];
+  const result=resolveFeatureBundle(target,l);return result?result+(a[i].endsWith("ː")?"ː":""):a[i];
  };
  if(words.some(w=>ipaSegments(w.form).some((x,i,a)=>palatalized(a,i)!==x)))add("feature-palatalization","Palatalization",.82,(a,i)=>palatalized(a,i)!==a[i],palatalized,"_FRONT",true,{feature:"place"});
  // Vowel shifts alter one articulatory dimension at a time.
  for(const [feature,delta,title,weight] of [["height",1,"Vowel raising",.62],["height",-1,"Vowel lowering",.58],["backness",-1,"Vowel fronting",.34],["backness",1,"Vowel backing",.3],["round",1,"Vowel rounding",.22],["round",0,"Vowel unrounding",.2]]){
-  const values=[...new Set(observed.map(x=>segmentFeatures(x)).filter(b=>b&&b.kind==="vowel").map(b=>b[feature]))];
+  const values=[...new Set(observed.map(x=>segmentFeatures(x,l)).filter(b=>b&&b.kind==="vowel").map(b=>b[feature]))];
   for(const from of values){const to=feature==="round"?(from===0?1:0):from+delta;if(feature!=="round"&&(to<0||to>(feature==="height"?3:2)))continue;
    addFeatureRule("feature-"+feature+"-"+from+"-"+to,title,weight,feature,from,to,"_","vowel");
   }
  }
  // Nasal place assimilation copies the following consonant's place feature.
  const nasalContext=compileEnvironment("_C",l);
- const nasalMatch=(a,i)=>{const b=segmentFeatures(baseSegment(a[i])),next=segmentFeatures(baseSegment(a[i+1]));return !!b&&!!next&&b.kind==="consonant"&&b.manner==="nasal"&&next.kind==="consonant"&&b.place!==next.place&&nasalContext(a,i)&&!!resolveFeatureBundle({...b,place:next.place})};
- if(words.some(w=>ipaSegments(w.form).some((x,i,a)=>nasalMatch(a,i))))add("feature-nasal-place-assimilation","Nasal place assimilation",1.05,nasalMatch,(a,i)=>{const b=segmentFeatures(baseSegment(a[i])),next=segmentFeatures(baseSegment(a[i+1])),target=resolveFeatureBundle({...b,place:next.place});return target+(a[i].endsWith("ː")?"ː":"")},"_C",true,{feature:"place",operation:"assimilation"});
+ const nasalMatch=(a,i)=>{const b=segmentFeatures(baseSegment(a[i]),l),next=segmentFeatures(baseSegment(a[i+1]),l);return !!b&&!!next&&b.kind==="consonant"&&b.manner==="nasal"&&next.kind==="consonant"&&b.place!==next.place&&nasalContext(a,i)&&!!resolveFeatureBundle({...b,place:next.place},l)};
+ if(words.some(w=>ipaSegments(w.form).some((x,i,a)=>nasalMatch(a,i))))add("feature-nasal-place-assimilation","Nasal place assimilation",1.05,nasalMatch,(a,i)=>{const b=segmentFeatures(baseSegment(a[i]),l),next=segmentFeatures(baseSegment(a[i+1]),l),target=resolveFeatureBundle({...b,place:next.place},l);return target+(a[i].endsWith("ː")?"ː":"")},"_C",true,{feature:"place",operation:"assimilation"});
  // Vowel merger is selected by articulatory distance, not by a hand-written chain of pairs.
  const vowelSymbols=[...new Set(V)];
  const pairs=[];
- for(let i=0;i<vowelSymbols.length;i++)for(let j=i+1;j<vowelSymbols.length;j++){const distance=featureDistance(vowelSymbols[i],vowelSymbols[j]);if(Number.isFinite(distance)&&distance>0)pairs.push({from:vowelSymbols[i],to:vowelSymbols[j],distance})}
+ for(let i=0;i<vowelSymbols.length;i++)for(let j=i+1;j<vowelSymbols.length;j++){const distance=featureDistance(vowelSymbols[i],vowelSymbols[j],l,l);if(Number.isFinite(distance)&&distance>0)pairs.push({from:vowelSymbols[i],to:vowelSymbols[j],distance})}
  pairs.sort((a,b)=>a.distance-b.distance);
  const merger=pairs.find(p=>observed.some(x=>baseSegment(x)===p.from));
  if(merger)add("feature-vowel-merger","Vowel merger",.12,(a,i)=>baseSegment(a[i])===merger.from,(a,i)=>merger.to+(a[i].endsWith("ː")?"ː":""),"feature distance",true,{feature:"merger",from:merger.from,to:merger.to});
@@ -370,9 +372,9 @@ function applyBorrowing(l,f){
  const form=ipaSegments(source.form).map(segment=>{
   const base=baseSegment(segment),long=segment.endsWith("ː");
   if(targetV.includes(base)||targetC.includes(base))return segment;
-  const bundle=segmentFeatures(base),candidates=bundle?.kind==="vowel"?targetV:targetC;
+  const bundle=segmentFeatures(base,donor),candidates=bundle?.kind==="vowel"?targetV:targetC;
   if(!candidates.length)return segment;
-  const nearest=candidates.map(symbol=>({symbol,distance:featureDistance(base,symbol)})).filter(x=>Number.isFinite(x.distance)).sort((a,b)=>a.distance-b.distance)[0];
+  const nearest=candidates.map(symbol=>({symbol,distance:featureDistance(base,symbol,donor,l)})).filter(x=>Number.isFinite(x.distance)).sort((a,b)=>a.distance-b.distance)[0];
   return nearest?nearest.symbol+(long?"ː":""):segment;
  }).join("");
  const key=source.meaning+"#loan-"+uid();
