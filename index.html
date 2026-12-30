@@ -147,7 +147,7 @@ const WORDORDERS=["SOV","SVO","VSO","VOS","OVS","OSV"];
 const MORPH=["Isolating","Agglutinative","Fusional","Polysynthetic","Mixed"];
 const MEANINGS=["I","you","person","child","woman","man","water","fire","earth","sky","sun","moon","star","tree","leaf","seed","root","flower","bird","fish","dog","stone","mountain","river","house","food","hand","eye","heart","head","foot","night","day","wind","rain","snow","big","small","good","bad","eat","drink","see","hear","go","come","give","know","speak","sleep","die","live","one","two","three","many","not","who","what","where","this","that","and","in","on","with","new","old","red","white","black","green","name","language","finish","want","inside","behind","front","top","after","before","mother","father","road","boat","bird","egg"];
 const IPA_VOWELS=["i","y","ɨ","ʉ","ɯ","u","ɪ","ʏ","ʊ","e","ø","ɘ","ɵ","ɤ","o","ə","ɛ","œ","ɜ","ɞ","ʌ","ɔ","æ","ɐ","a","ɶ","ɑ","ɒ"];
-const IPA_CONS=["p","b","t","d","ʈ","ɖ","c","ɟ","k","g","q","ɢ","ʔ","m","ɱ","n","ɳ","ɲ","ŋ","ɴ","ʙ","r","ʀ","ⱱ","ɾ","ɽ","ɸ","β","f","v","θ","ð","s","z","ʃ","ʒ","ʂ","ʐ","ç","ʝ","x","ɣ","χ","ʁ","h","ɦ","ɬ","ɮ","j","ɰ","l","ɭ","ʎ","ʟ","w","ɥ","t͡s","t͡ʃ","d͡ʒ","d͡z","p͡f","k͡x"];
+const IPA_CONS=["p","b","t","d","ʈ","ɖ","c","ɟ","k","g","q","ɢ","ʔ","m","ɱ","n","ɳ","ɲ","ŋ","ɴ","ʙ","r","ʀ","ⱱ","ɾ","ɽ","ɸ","β","f","v","θ","ð","s","z","ʃ","ʒ","ʂ","ʐ","ç","ʝ","x","ɣ","χ","ʁ","ħ","ʕ","h","ɦ","ʜ","ʢ","ɹ","ɻ","ʋ","ɺ","ɬ","ɮ","j","ɰ","l","ɭ","ʎ","ʟ","w","ɥ","ɓ","ɗ","ʄ","ɠ","ʛ","ʘ","ǀ","ǃ","ǂ","ǁ","t͡s","d͡z","t͡ʃ","d͡ʒ","ʈ͡ʂ","ɖ͡ʐ","t͡ɕ","d͡ʑ","t͡ɬ","d͡ɮ","p͡f","k͡x","ɡ͡ɣ"];
 function randomName(vowels,cons){const pool=[...cons.filter(c=>!["ŋ","ɲ","ɴ","ʔ"].includes(c)),...vowels];let s="";let n=2+Math.floor(Math.random()*2);for(let i=0;i<n;i++){s+=pick(pool);if(Math.random()<.72)s+=pick(vowels);if(Math.random()<.18)s+=pick(cons.filter(c=>!["ŋ","ɲ","ɴ","ʔ"].includes(c)));}return s.charAt(0).toUpperCase()+s.slice(1)}
 function makeWord(v,c,pattern){let out=[],last="";const tokens=pattern.match(/\(C\)|\(V\)|C|V/g)||["C","V"];for(const token of tokens){const optional=token.startsWith("(");if(optional&&Math.random()<.48)continue;const kind=optional?token[1]:token;if(kind==="C"){let x=pick(c);if(x===last&&c.length>1)x=pick(c.filter(y=>y!==last));out.push(x);last=x}else{const x=pick(v);out.push(x);last=x}}return normalizeRepeatedVowels(encodeSegments(out),v)}
 function generateSeed(){const v=pick(VOWEL_SETS).slice(),c=pick(CONS_SETS).slice(),sy=pick(SYLLABLES),lexicon={};for(const m of [...new Set(MEANINGS)])lexicon[m]={id:uid(),form:makeWord(v,c,sy),meaning:m,pos:posFor(m),history:[],boundaries:{initial:"#",final:"#"}};const wordOrder=pick(WORDORDERS),morphology=pick(MORPH);return {vowels:v,consonants:c,syllables:sy,wordOrder,morphology,lexicon,stress:pick(["initial","penultimate","final","variable"]),cases:pick([0,2,3,4,6]),numbers:pick([1,2,3]),genders:pick([0,2,3]),tense:pick(["none","past-future","past-present-future"]),seedName:randomName(v,c)}}
@@ -168,7 +168,7 @@ function alive(f){return Object.values(f.languages).filter(l=>l.alive)}
 function ipaSegments(form){
  const raw=String(form||"");
  if(raw.includes("-"))return raw.split("-").filter(x=>x&&x!=="#"&&x!=="*");
- return raw.match(/t͡s|t͡ʃ|d͡ʒ|d͡z|p͡f|k͡x|(?:i|y|ɨ|ʉ|ɯ|u|ɪ|ʏ|ʊ|e|ø|ɘ|ɵ|ɤ|o|ə|ɛ|œ|ɜ|ɞ|ʌ|ɔ|æ|ɐ|a|ɶ|ɑ|ɒ)ː?|./gu)||[];
+ const symbols=[...IPA_CONS,...IPA_VOWELS].sort((a,b)=>b.length-a.length).map(x=>x.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\\\return raw.match(/t͡s|t͡ʃ|d͡ʒ|d͡z|p͡f|k͡x|(?:i|y|ɨ|ʉ|ɯ|u|ɪ|ʏ|ʊ|e|ø|ɘ|ɵ|ɤ|o|ə|ɛ|œ|ɜ|ɞ|ʌ|ɔ|æ|ɐ|a|ɶ|ɑ|ɒ)ː?|./gu)||[];"));\n const pattern=new RegExp("(?: "+symbols.join("|")+")(?:(?:ʰ|ʷ|ʲ|ˠ|ˤ|ʼ|̥|̬|̃|̩|̯)+)?ː?|.","gu");\n return raw.match(pattern)||[];
 }
 function encodeSegments(segments){return "#-"+segments.filter(x=>x&&x!=="#"&&x!=="*").join("-")+"-*"}
 function displayForm(form){return ipaSegments(form).join("")}
@@ -186,7 +186,7 @@ const CONSONANT_FEATURES=(()=>{
  add("ʈ","retroflex","stop",0);add("ɖ","retroflex","stop",1);add("c","palatal","stop",0);add("ɟ","palatal","stop",1);
  add("k","velar","stop",0);add("g","velar","stop",1);add("q","uvular","stop",0);add("ɢ","uvular","stop",1);add("ʔ","glottal","stop",0);
  add("m","bilabial","nasal",1);add("ɱ","labiodental","nasal",1);add("n","alveolar","nasal",1);add("ɳ","retroflex","nasal",1);add("ɲ","palatal","nasal",1);add("ŋ","velar","nasal",1);add("ɴ","uvular","nasal",1);
- add("ʙ","bilabial","trill",1);add("r","alveolar","trill",1);add("ʀ","uvular","trill",1);add("ⱱ","labiodental","tap",1);add("ɾ","alveolar","tap",1);add("ɽ","retroflex","tap",1);
+ add("ʙ","bilabial","trill",1);add("r","alveolar","trill",1);add("ʀ","uvular","trill",1);add("ⱱ","labiodental","tap",1);add("ɾ","alveolar","tap",1);add("ɽ","retroflex","tap",1);\n add("ɹ","alveolar","approximant",1);add("ɻ","retroflex","approximant",1);add("ʋ","labiodental","approximant",1);add("ɺ","alveolar","lateral-approximant",1,{lateral:1,flap:1});\n add("ħ","pharyngeal","fricative",0);add("ʕ","pharyngeal","fricative",1);add("ʜ","epiglottal","fricative",0);add("ʢ","epiglottal","fricative",1);add("ʡ","epiglottal","stop",0);\n add("ɓ","bilabial","implosive",1);add("ɗ","alveolar","implosive",1);add("ʄ","palatal","implosive",1);add("ɠ","velar","implosive",1);add("ʛ","uvular","implosive",1);\n add("ʘ","bilabial","click",0);add("ǀ","dental","click",0);add("ǃ","alveolar","click",0);add("ǂ","palatal","click",0);add("ǁ","alveolar","click",0,{lateral:1});
  add("ɸ","bilabial","fricative",0);add("β","bilabial","fricative",1);add("f","labiodental","fricative",0);add("v","labiodental","fricative",1);
  add("θ","dental","fricative",0);add("ð","dental","fricative",1);add("s","alveolar","fricative",0,{sibilant:1});add("z","alveolar","fricative",1,{sibilant:1});
  add("ʃ","postalveolar","fricative",0,{sibilant:1});add("ʒ","postalveolar","fricative",1,{sibilant:1});add("ʂ","retroflex","fricative",0,{sibilant:1});add("ʐ","retroflex","fricative",1,{sibilant:1});
@@ -207,15 +207,15 @@ function segmentFeatures(segment,l){
  const v=vowelFeatures(base);
  if(v){const [height,backness,round]=v;return {kind:"vowel",syllabic:1,height,backness,high:height===3?1:0,closeMid:height===2?1:0,openMid:height===1?1:0,low:height===0?1:0,front:backness<0?1:0,central:backness===0?1:0,back:backness>0?1:0,round,long:String(segment).endsWith("ː")?1:0}}
  if(base==="ts")return {...CONSONANT_FEATURES["t͡s"],long:0};
- const modified=base.replace(/(?:ʰ|ʷ|ʲ|ˠ|ˤ|̥|̬|̃|̩|̯)+$/u,"");
+ const modified=base.replace(/(?:ʰ|ʷ|ʲ|ˠ|ˤ|ʼ|̥|̬|̃|̩|̯)+$/u,"");
  const c=CONSONANT_FEATURES[modified];
- if(c)return {...c,long:0,aspirated:base.includes("ʰ")?1:0,labialized:base.includes("ʷ")?1:0,palatalized:base.includes("ʲ")?1:0};
+ if(c)return {...c,long:0,aspirated:base.includes("ʰ")?1:0,labialized:base.includes("ʷ")?1:0,palatalized:base.includes("ʲ")?1:0,ejective:base.includes("ʼ")?1:0};
  return null;
 }
 function phonemeCoordinates(symbol,features){
  if(features.kind==="vowel")return {x:(features.backness+2)/4,y:(3-features.height)/3};
- const places=["bilabial","labiodental","dental","alveolar","postalveolar","retroflex","palatal","velar","uvular","pharyngeal","glottal"];
- const manners=["stop","affricate","fricative","nasal","trill","tap","approximant","lateral-approximant"];
+ const places=["bilabial","labiodental","dental","alveolar","postalveolar","retroflex","palatal","velar","uvular","pharyngeal","epiglottal","glottal","labial-velar","labial-palatal"];
+ const manners=["stop","affricate","fricative","nasal","trill","tap","approximant","lateral-approximant","implosive","click"];
  return {x:Math.max(0,places.indexOf(features.place))/10,y:Math.max(0,manners.indexOf(features.manner))/7};
 }
 const VOWEL_ALTERNATIONS={j:["i"],w:["u"],"ɥ":["y"],"ɰ":["ɯ"]};
@@ -753,8 +753,8 @@ function knownPhonemeFeatures(symbol){
  if(raw.endsWith("ː"))return null;
  const base=raw;
  if(vowelFeatures(base))return {kind:"vowel"};
- const consonantBase=base.replace(/(?:ʰ|ʷ|ʲ|ˠ|ˤ|̥|̬|̃|̩|̯)+$/u,"");
- if(CONSONANT_FEATURES[consonantBase]||base==="ts")return {kind:"consonant"};
+ const consonantBase=base.replace(/(?:ʰ|ʷ|ʲ|ˠ|ˤ|ʼ|̥|̬|̃|̩|̯)+$/u,"");
+ if(CONSONANT_FEATURES[consonantBase]||base==="ts"||IPA_CONS.includes(consonantBase))return {kind:"consonant"};
  return null;
 }
 function showModal(html){$("#modalRoot").innerHTML='<div class="modal-back" id="modalBack"><div class="modal" role="dialog" aria-modal="true">'+html+'</div></div>';$("#modalBack").addEventListener("click",e=>{if(e.target.id==="modalBack")closeModal()})}
