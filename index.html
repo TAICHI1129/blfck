@@ -183,7 +183,7 @@ function vowelFeatures(x){
 }
 const CONSONANT_FEATURES=(()=>{
  const m={};
- const add=(symbols,place,manner,voice,extra={})=>symbols.split(" ").forEach(symbol=>m[symbol]={kind:"consonant",syllabic:0,consonantal:1,place,manner,labial:["bilabial","labiodental","labial-velar","labial-palatal","multiple"].includes(place)?1:0,coronal:["dental","alveolar","postalveolar","retroflex"].includes(place)?1:0,dorsal:["palatal","velar","uvular"].includes(place)?1:0,glottal:place==="glottal"?1:0,voice,nasal:manner==="nasal"?1:0,sonorant:["nasal","trill","tap","approximant","lateral-approximant"].includes(manner)?1:0,lateral:0,continuant:["fricative","approximant","lateral-approximant"].includes(manner)?1:0,strident:0,delayedRelease:manner==="affricate"?1:0,sibilant:0,...extra});
+ const add=(symbols,place,manner,voice,extra={})=>symbols.split(" ").forEach(symbol=>m[symbol]={kind:"consonant",syllabic:0,consonantal:1,place,manner,labial:["bilabial","labiodental","labial-velar","labial-palatal","multiple"].includes(place)?1:0,coronal:["dental","alveolar","postalveolar","alveolo-palatal","retroflex"].includes(place)?1:0,dorsal:["palatal","velar","uvular"].includes(place)?1:0,glottal:place==="glottal"?1:0,voice,nasal:manner==="nasal"?1:0,sonorant:["nasal","trill","tap","approximant","lateral-approximant"].includes(manner)?1:0,lateral:0,continuant:["fricative","approximant","lateral-approximant"].includes(manner)?1:0,strident:0,delayedRelease:manner==="affricate"?1:0,sibilant:0,...extra});
  add("p","bilabial","stop",0);add("b","bilabial","stop",1);add("t","alveolar","stop",0);add("d","alveolar","stop",1);
  add("ʈ","retroflex","stop",0);add("ɖ","retroflex","stop",1);add("c","palatal","stop",0);add("ɟ","palatal","stop",1);
  add("k","velar","stop",0);add("ɡ","velar","stop",1);add("g","velar","stop",1);add("q","uvular","stop",0);add("ɢ","uvular","stop",1);add("ʔ","glottal","stop",0);
@@ -221,7 +221,7 @@ function segmentFeatures(segment,l){
 }
 function phonemeCoordinates(symbol,features){
  if(features.kind==="vowel")return {x:(features.backness+2)/4,y:(3-features.height)/3};
- const places=["bilabial","labiodental","dental","alveolar","postalveolar","alveolo-palatal","retroflex","palatal","velar","uvular","pharyngeal","epiglottal","glottal","labial-velar","labial-palatal"];
+ const places=["bilabial","labiodental","dental","alveolar","postalveolar","alveolo-palatal","retroflex","palatal","velar","uvular","pharyngeal","epiglottal","glottal","labial-velar","labial-palatal","multiple"];
  const manners=["stop","affricate","fricative","nasal","trill","tap","approximant","lateral-approximant","implosive","click"];
  return {x:Math.max(0,places.indexOf(features.place))/10,y:Math.max(0,manners.indexOf(features.manner))/7};
 }
