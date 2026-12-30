@@ -147,6 +147,8 @@ function compileEnvironment(pattern,l){
   if(side==="#")return {type:"boundary"};
   if(side==="V")return {type:"vowel"};
   if(side==="C")return {type:"consonant"};
+  if(side==="N")return {type:"nasal"};
+  if(side==="FRONT")return {type:"frontVowel"};
   if(/^\\{.*\\}$/.test(side))return {type:"oneOf",values:side.slice(1,-1).split(",").map(x=>x.trim())};
   return {type:"segment",value:side};
  };
@@ -157,6 +159,8 @@ function compileEnvironment(pattern,l){
   if(segment===null)return false;
   if(condition.type==="vowel")return (l.vowels||[]).includes(segment)||IPA_VOWELS.includes(segment);
   if(condition.type==="consonant")return (l.consonants||[]).includes(segment)||IPA_CONS.includes(segment)||(!IPA_VOWELS.includes(segment)&&!(l.vowels||[]).includes(segment));
+  if(condition.type==="nasal")return "mnɲŋɳɴɱ".includes(segment);
+  if(condition.type==="frontVowel")return "iyɪʏeøɛœæɨ".includes(segment);
   if(condition.type==="oneOf")return condition.values.includes(segment);
   return condition.value===segment;
  };
@@ -176,11 +180,9 @@ function applySoundChange(l,f){
  const vowelSet=new Set(V),consSet=new Set(C),observed=new Set(words.flatMap(w=>ipaSegments(w.form))),hasV=x=>vowelSet.has(x)||(observed.has(x)&&IPA_VOWELS.includes(x)),hasC=x=>consSet.has(x)||(observed.has(x)&&!IPA_VOWELS.includes(x));
  const rules=[],add=(id,title,weight,match,change,description,contrastive=false)=>rules.push({id,title,weight,match,change,description,contrastive});
  const voicing={p:"b",t:"d",k:"g",f:"v",s:"z",ʃ:"ʒ",θ:"ð"};
- if(Object.keys(voicing).some(x=>hasC(x)&&words.some(w=>{const a=ipaSegments(w.form);return a.some((s,i)=>voicing[s]&&i>0&&i<a.length-1&&hasV(a[i-1])&&hasV(a[i+1]))})))
-  add("intervocalic-voicing","Intervocalic voicing",1.1,(a,i)=>i>0&&i<a.length-1&&hasV(a[i-1])&&hasV(a[i+1])&&voicing[a[i]],(a,i)=>voicing[a[i]],"V_V");
+ for(const [from,to] of Object.entries(voicing))if(hasC(from)&&words.some(w=>ipaSegments(w.form).some((x,i,a)=>x===from&&i>0&&i<a.length-1&&hasV(a[i-1])&&hasV(a[i+1]))))addEnvironmentRule(rules,l,"intervocalic-voicing","Intervocalic voicing",1.1,from,to,"V_V");
  const lenition={p:"ɸ",b:"β",t:"θ",d:"ð",k:"x",g:"ɣ"};
- if(Object.keys(lenition).some(x=>hasC(x)&&words.some(w=>{const a=ipaSegments(w.form);return a.some((s,i)=>lenition[s]&&i>0&&i<a.length-1&&hasV(a[i-1])&&hasV(a[i+1]))})))
-  add("intervocalic-lenition","Intervocalic stop lenition",.9,(a,i)=>i>0&&i<a.length-1&&hasV(a[i-1])&&hasV(a[i+1])&&lenition[a[i]],(a,i)=>lenition[a[i]],"V_V");
+ for(const [from,to] of Object.entries(lenition))if(hasC(from)&&words.some(w=>ipaSegments(w.form).some((x,i,a)=>x===from&&i>0&&i<a.length-1&&hasV(a[i-1])&&hasV(a[i+1]))))addEnvironmentRule(rules,l,"intervocalic-lenition","Intervocalic stop lenition",.9,from,to,"V_V");
  const hasSegment=x=>words.some(w=>ipaSegments(w.form).includes(x));
  if(hasC("x")&&hasSegment("x"))
   addEnvironmentRule(rules,l,"velar-fricative-fronting","Fronting of /x/ to /ç/",.22,"x","ç","_",true);
@@ -199,8 +201,7 @@ function applySoundChange(l,f){
  if(hasSegment("j"))
   addEnvironmentRule(rules,l,"glide-to-affricate","Affrication of /j/",.2,"j","d͡ʒ","_",true);
  const devoicing={b:"p",d:"t",g:"k",v:"f",z:"s",ʒ:"ʃ",ð:"θ"};
- if(Object.keys(devoicing).some(x=>hasC(x)&&words.some(w=>ipaSegments(w.form).at(-1)===x)))
-  add("final-devoicing","Final obstruent devoicing",.75,(a,i)=>i===a.length-1&&!!devoicing[a[i]],(a,i)=>devoicing[a[i]],"_#");
+ for(const [from,to] of Object.entries(devoicing))if(hasC(from)&&words.some(w=>ipaSegments(w.form).at(-1)===from))addEnvironmentRule(rules,l,"final-devoicing","Final obstruent devoicing",.75,from,to,"_#");
  const nasalPlace={p:"m",b:"m",m:"m",f:"ɱ",v:"ɱ",t:"n",d:"n",k:"ŋ",g:"ŋ",q:"ɴ"};
  if(words.some(w=>ipaSegments(w.form).some((x,i,a)=>["m","n","ɲ","ŋ"].includes(x)&&i<a.length-1&&nasalPlace[a[i+1]]&&nasalPlace[a[i+1]]!==x)))
   add("nasal-assimilation","Nasal place assimilation",1.25,(a,i)=>["m","n","ɲ","ŋ"].includes(a[i])&&i<a.length-1&&!!nasalPlace[a[i+1]]&&nasalPlace[a[i+1]]!==a[i],(a,i)=>nasalPlace[a[i+1]],"N_PLACE");
