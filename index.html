@@ -151,9 +151,9 @@ function applySoundChange(l,f){
  if(Object.keys(lenition).some(x=>hasC(x)&&words.some(w=>{const a=ipaSegments(w.form);return a.some((s,i)=>lenition[s]&&i>0&&i<a.length-1&&hasV(a[i-1])&&hasV(a[i+1]))})))
   add("intervocalic-lenition","Intervocalic stop lenition",.9,(a,i)=>i>0&&i<a.length-1&&hasV(a[i-1])&&hasV(a[i+1])&&lenition[a[i]],(a,i)=>lenition[a[i]],"V_V");
  const hasSegment=x=>words.some(w=>ipaSegments(w.form).includes(x));
- if(hasC("x")&&hasSegment("x")&&hasC("ç")&&hasSegment("x"))
+ if(hasC("x")&&hasSegment("x"))
   add("velar-fricative-fronting","Fronting of /x/ to /ç/",.22,(a,i)=>a[i]==="x",(a,i)=>"ç","x > ç",true);
- if(hasC("ç")&&hasSegment("ç")&&hasV("i")&&hasSegment("ç"))
+ if(hasC("ç")&&hasSegment("ç"))
   add("palatal-fricative-vocalization","Vocalization of /ç/ to /i/",.12,(a,i)=>a[i]==="ç",(a,i)=>"i","ç > i",true);
  if(hasC("w")&&hasSegment("w"))
   add("w-to-u","Glide vocalization",.2,(a,i)=>a[i]==="w",(a,i)=>"u","w > u",true);
