@@ -150,6 +150,19 @@ function applySoundChange(l,f){
  const lenition={p:"ɸ",b:"β",t:"θ",d:"ð",k:"x",g:"ɣ"};
  if(Object.keys(lenition).some(x=>hasC(x)&&words.some(w=>{const a=ipaSegments(w.form);return a.some((s,i)=>lenition[s]&&i>0&&i<a.length-1&&hasV(a[i-1])&&hasV(a[i+1]))})))
   add("intervocalic-lenition","Intervocalic stop lenition",.9,(a,i)=>i>0&&i<a.length-1&&hasV(a[i-1])&&hasV(a[i+1])&&lenition[a[i]],(a,i)=>lenition[a[i]],"V_V");
+ const hasSegment=x=>words.some(w=>ipaSegments(w.form).includes(x));
+ if(hasC("x")&&hasSegment("x")&&hasC("ç")&&hasSegment("x"))
+  add("velar-fricative-fronting","Fronting of /x/ to /ç/",.22,(a,i)=>a[i]==="x",(a,i)=>"ç","x > ç",true);
+ if(hasC("ç")&&hasSegment("ç")&&hasV("i")&&hasSegment("ç"))
+  add("palatal-fricative-vocalization","Vocalization of /ç/ to /i/",.12,(a,i)=>a[i]==="ç",(a,i)=>"i","ç > i",true);
+ if(hasC("w")&&hasSegment("w"))
+  add("w-to-u","Glide vocalization",.2,(a,i)=>a[i]==="w",(a,i)=>"u","w > u",true);
+ if(hasV("u")&&hasSegment("u"))
+  add("u-to-w","Glide formation",.2,(a,i)=>a[i]==="u",(a,i)=>"w","u > w",true);
+ if(hasV("u")&&hasSegment("u"))
+  add("u-to-v","Labiodentalization",.2,(a,i)=>a[i]==="u",(a,i)=>"v","u > v",true);
+ if(hasC("v")&&hasSegment("v"))
+  add("v-to-u","Vocalization of /v/",.2,(a,i)=>a[i]==="v",(a,i)=>"u","v > u",true);
  const devoicing={b:"p",d:"t",g:"k",v:"f",z:"s",ʒ:"ʃ",ð:"θ"};
  if(Object.keys(devoicing).some(x=>hasC(x)&&words.some(w=>ipaSegments(w.form).at(-1)===x)))
   add("final-devoicing","Final obstruent devoicing",.75,(a,i)=>i===a.length-1&&!!devoicing[a[i]],(a,i)=>devoicing[a[i]],"_#");
@@ -172,7 +185,7 @@ function applySoundChange(l,f){
  for(let i=0;i<V.length;i++)for(let j=i+1;j<V.length;j++){const A=vowelFeatures(V[i]),B=vowelFeatures(V[j]);if(A&&B)mergerPairs.push({from:V[i],to:V[j],distance:Math.abs(A[0]-B[0])*3+Math.abs(A[1]-B[1])+Math.abs(A[2]-B[2])})}
  mergerPairs.sort((a,b)=>a.distance-b.distance);
  const merge=mergerPairs.find(p=>words.some(w=>ipaSegments(w.form).includes(p.from)));
- if(merge)add("vowel-merger","Vowel merger",.45,(a,i)=>a[i]===merge.from,(a,i)=>merge.to,"V → V",true);
+ if(merge)add("vowel-merger","Vowel merger",.12,(a,i)=>a[i]===merge.from,(a,i)=>merge.to,"V → V",true);
  if(words.some(w=>{const a=ipaSegments(w.form);return a.some((x,i)=>hasC(x)&&i<a.length-1&&hasC(a[i+1]))}))
   add("cluster-epenthesis","Epenthesis in consonant clusters",.35,(a,i)=>i<a.length-1&&hasC(a[i])&&hasC(a[i+1]),(a,i)=>"ə","C_C");
  if(words.some(w=>{const a=ipaSegments(w.form);return a.length>2&&hasC(a[a.length-2])&&hasC(a[a.length-1])}))
@@ -182,8 +195,9 @@ function applySoundChange(l,f){
  let affected=0;
  for(const w of words){
   const a=ipaSegments(w.form),out=[];let wordChanged=false;
+  const diffuseMerger=rule.id!=="vowel-merger"||Math.random()<.3;
   for(let i=0;i<a.length;i++){
-   if(rule.match(a,i)){const replacement=rule.change(a,i);if(replacement!==a[i]){affected++;wordChanged=true;if(replacement)out.push(replacement);continue}}
+   if(diffuseMerger&&rule.match(a,i)){const replacement=rule.change(a,i);if(replacement!==a[i]){affected++;wordChanged=true;if(replacement)out.push(replacement);continue}}
    out.push(a[i]);
   }
   w.form=out.join("");
