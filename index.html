@@ -234,8 +234,7 @@ function discoverSoundChangeCandidate(words,l){
  ];
  const candidates=pathways.filter(p=>p.from===source&&
   (p.expected==="_"||compileEnvironment(p.expected,l)(sampleSegments,focusIndex))&&
-  p.to!==source&&
-  (IPA_VOWELS.includes(p.to)?!(l.vowels||[]).includes(p.to):!(l.consonants||[]).includes(p.to)));
+  p.to!==source);
  if(!candidates.length)return null;
  const selected=pick(candidates);
  const support=words.filter(w=>{
