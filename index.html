@@ -361,7 +361,8 @@ function applySoundChange(l,f){
    const vulnerability=1-phonemeEnergy(a[i],l);
    pressure+=.55*instability+.45*vulnerability;count++;
   }}
-  const occupancyPressure=phonotacticPressure(l);\n  const adjustedWeight=weight*(count?(.65+.65*pressure/count+.7*occupancyPressure):(.85+.7*occupancyPressure));
+  const occupancyPressure=phonotacticPressure(l);
+  const adjustedWeight=weight*(count?(.65+.65*pressure/count+.7*occupancyPressure):(.85+.7*occupancyPressure));
   rules.push({id,title,weight:adjustedWeight,match,change,description,contrastive,featureChange});
  };
  const addFeatureRule=(id,title,weight,feature,from,to,environment,kind,predicate=()=>true)=>{
@@ -604,9 +605,12 @@ function renderTree(f){
 function renderLanguageDetail(f){
  const l=f.languages[selectedLanguageId];if(!l)return;
  const anc=l.ancestor?f.languages[l.ancestor]?.name:t("root");
- const occupancy=phonotacticOccupancy(l);\n const grams=(l.grammaticalizations||[]).map(g=>esc(g.source+" → "+g.target+" · "+["construction","clitic","affix"][g.stage])).join("<br>")||"—";
+ const occupancy=phonotacticOccupancy(l);
+ const grams=(l.grammaticalizations||[]).map(g=>esc(g.source+" → "+g.target+" · "+["construction","clitic","affix"][g.stage])).join("<br>")||"—";
  const html='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong style="font-size:19px">'+esc(l.name)+'</strong><span class="chip">'+(l.generation===0?t("proto"):"G"+l.generation)+'</span></div><p style="margin:7px 0 13px">'+t("ancestor")+": "+esc(anc)+'</p><div class="chips"><span class="chip">'+esc(l.wordOrder)+'</span><span class="chip">'+esc(l.morphology)+'</span><span class="chip">'+l.vowels.length+" "+t("vowels")+'</span><span class="chip">'+l.consonants.length+" "+t("consonants")+'</span></div><div style="margin-top:13px"><small style="color:var(--muted)">'+t("phonology")+'</small><p style="margin-top:3px">'+esc(l.vowels.join(" · "))+'<br>'+esc(l.consonants.join(" · "))+'</p></div><div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn soft" id="graftPhonemeBtn">'+t("graft")+'</button><button class="btn danger" id="prunePhonemeBtn">'+t("prune")+'</button></div><div style="margin-top:10px"><small style="color:var(--muted)">'+t("occupancy")+'</small><p>'+(occupancy*100).toFixed(2)+'%</p><small style="color:var(--muted)">'+t("occupancyHelp")+'</small></div><div style="margin-top:10px"><small style="color:var(--muted)">'+(lang==="ja"?"文法化の進行":"Grammaticalization")+'</small><p>'+grams+'</p></div><div style="margin-top:10px"><small style="color:var(--muted)">'+t("vocabulary")+' · '+Object.keys(l.lexicon).length+'</small><div style="max-height:115px;overflow:auto"><table class="vocab"><tbody>'+Object.values(l.lexicon).slice(0,7).map(w=>'<tr><td>'+esc((w.senses||[w.meaning]).join(" / "))+'</td><td><strong>'+esc(displayForm(w.form))+'</strong></td></tr>').join("")+'</tbody></table></div></div>';
- $("#languageDetail").innerHTML=html;\n $("#graftPhonemeBtn").onclick=()=>phonemeEditModal(f,l,"graft");\n $("#prunePhonemeBtn").onclick=()=>phonemeEditModal(f,l,"prune");
+ $("#languageDetail").innerHTML=html;
+ $("#graftPhonemeBtn").onclick=()=>phonemeEditModal(f,l,"graft");
+ $("#prunePhonemeBtn").onclick=()=>phonemeEditModal(f,l,"prune");
 }
 function renderEvents(events,target){const el=$("#"+target);if(!events.length){el.innerHTML='<p>'+t("noHistory")+'</p>';return}el.innerHTML=events.slice(0,target==="fullHistory"?250:6).map(e=>'<div class="event"><i></i><div><strong>'+esc(t(e.type)||t("unknown"))+'</strong><div>'+esc(e.detail||"")+'</div><time>'+new Date(e.at).toLocaleString(lang==="ja"?"ja-JP":"en-US")+'</time></div></div>').join("")}
 function renderLanguageList(){const f=active();if(!f){$("#languageTable").innerHTML='<p>'+t("noLanguages")+'</p>';return}const rows=Object.values(f.languages).map(l=>'<tr><td><button class="btn" style="padding:5px 9px" data-goto="'+l.id+'">'+esc(l.name)+'</button></td><td>'+l.generation+'</td><td>'+esc(l.wordOrder)+'</td><td>'+esc(l.morphology)+'</td><td>'+Object.keys(l.lexicon).length+'</td></tr>').join("");$("#languageTable").innerHTML='<table class="vocab"><thead><tr><th>'+t("language")+'</th><th>Gen.</th><th>'+t("wordOrder")+'</th><th>'+t("morphology")+'</th><th>'+t("vocabulary")+'</th></tr></thead><tbody>'+rows+'</tbody></table>';$$("[data-goto]").forEach(b=>b.onclick=()=>{selectedLanguageId=b.dataset.goto;showView("garden");render()})}
