@@ -206,7 +206,11 @@ function segmentFeatures(segment,l){
  if(stored)return {...stored,long:String(segment).endsWith("ː")?1:0};
  const v=vowelFeatures(base);
  if(v){const [height,backness,round]=v;return {kind:"vowel",syllabic:1,height,backness,high:height===3?1:0,closeMid:height===2?1:0,openMid:height===1?1:0,low:height===0?1:0,front:backness<0?1:0,central:backness===0?1:0,back:backness>0?1:0,round,long:String(segment).endsWith("ː")?1:0}}
- const c=CONSONANT_FEATURES[base];return c?{...c,long:0}:null;
+ if(base==="ts")return {...CONSONANT_FEATURES["t͡s"],long:0};
+ const modified=base.replace(/(?:ʰ|ʷ|ʲ|ˠ|ˤ|̥|̬|̃|̩|̯)+$/u,"");
+ const c=CONSONANT_FEATURES[modified];
+ if(c)return {...c,long:0,aspirated:base.includes("ʰ")?1:0,labialized:base.includes("ʷ")?1:0,palatalized:base.includes("ʲ")?1:0};
+ return null;
 }
 function phonemeCoordinates(symbol,features){
  if(features.kind==="vowel")return {x:(features.backness+2)/4,y:(3-features.height)/3};
@@ -456,11 +460,11 @@ function applySoundChange(l,f){
 function reduceGrammaticalForm(form,stage){
  const a=ipaSegments(form);if(a.length<3)return form;
  const last=a[a.length-1];
- if(stage===1&&IPA_VOWELS.includes(last))return a.slice(0,-1).join("");
+ if(stage===1&&IPA_VOWELS.includes(last))return encodeSegments(a.slice(0,-1));
  if(stage>=2){
   const finalLenition={p:"ɸ",b:"β",t:"θ",d:"ð",k:"x",g:"ɣ"};
-  if(finalLenition[last])return a.slice(0,-1).concat(finalLenition[last]).join("");
-  if(IPA_VOWELS.includes(last))return a.slice(0,-1).join("");
+  if(finalLenition[last])return encodeSegments(a.slice(0,-1).concat(finalLenition[last]));
+  if(IPA_VOWELS.includes(last))return encodeSegments(a.slice(0,-1));
  }
  return form;
 }
@@ -600,9 +604,9 @@ function renderTree(f){
 function renderLanguageDetail(f){
  const l=f.languages[selectedLanguageId];if(!l)return;
  const anc=l.ancestor?f.languages[l.ancestor]?.name:t("root");
- const grams=(l.grammaticalizations||[]).map(g=>esc(g.source+" → "+g.target+" · "+["construction","clitic","affix"][g.stage])).join("<br>")||"—";
- const html='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong style="font-size:19px">'+esc(l.name)+'</strong><span class="chip">'+(l.generation===0?t("proto"):"G"+l.generation)+'</span></div><p style="margin:7px 0 13px">'+t("ancestor")+": "+esc(anc)+'</p><div class="chips"><span class="chip">'+esc(l.wordOrder)+'</span><span class="chip">'+esc(l.morphology)+'</span><span class="chip">'+l.vowels.length+" "+t("vowels")+'</span><span class="chip">'+l.consonants.length+" "+t("consonants")+'</span></div><div style="margin-top:13px"><small style="color:var(--muted)">'+t("phonology")+'</small><p style="margin-top:3px">'+esc(l.vowels.join(" · "))+'<br>'+esc(l.consonants.join(" · "))+'</p></div><div style="margin-top:10px"><small style="color:var(--muted)">'+(lang==="ja"?"文法化の進行":"Grammaticalization")+'</small><p>'+grams+'</p></div><div style="margin-top:10px"><small style="color:var(--muted)">'+t("vocabulary")+' · '+Object.keys(l.lexicon).length+'</small><div style="max-height:115px;overflow:auto"><table class="vocab"><tbody>'+Object.values(l.lexicon).slice(0,7).map(w=>'<tr><td>'+esc((w.senses||[w.meaning]).join(" / "))+'</td><td><strong>'+esc(displayForm(w.form))+'</strong></td></tr>').join("")+'</tbody></table></div></div>';
- $("#languageDetail").innerHTML=html;
+ const occupancy=phonotacticOccupancy(l);\n const grams=(l.grammaticalizations||[]).map(g=>esc(g.source+" → "+g.target+" · "+["construction","clitic","affix"][g.stage])).join("<br>")||"—";
+ const html='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong style="font-size:19px">'+esc(l.name)+'</strong><span class="chip">'+(l.generation===0?t("proto"):"G"+l.generation)+'</span></div><p style="margin:7px 0 13px">'+t("ancestor")+": "+esc(anc)+'</p><div class="chips"><span class="chip">'+esc(l.wordOrder)+'</span><span class="chip">'+esc(l.morphology)+'</span><span class="chip">'+l.vowels.length+" "+t("vowels")+'</span><span class="chip">'+l.consonants.length+" "+t("consonants")+'</span></div><div style="margin-top:13px"><small style="color:var(--muted)">'+t("phonology")+'</small><p style="margin-top:3px">'+esc(l.vowels.join(" · "))+'<br>'+esc(l.consonants.join(" · "))+'</p></div><div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn soft" id="graftPhonemeBtn">'+t("graft")+'</button><button class="btn danger" id="prunePhonemeBtn">'+t("prune")+'</button></div><div style="margin-top:10px"><small style="color:var(--muted)">'+t("occupancy")+'</small><p>'+(occupancy*100).toFixed(2)+'%</p><small style="color:var(--muted)">'+t("occupancyHelp")+'</small></div><div style="margin-top:10px"><small style="color:var(--muted)">'+(lang==="ja"?"文法化の進行":"Grammaticalization")+'</small><p>'+grams+'</p></div><div style="margin-top:10px"><small style="color:var(--muted)">'+t("vocabulary")+' · '+Object.keys(l.lexicon).length+'</small><div style="max-height:115px;overflow:auto"><table class="vocab"><tbody>'+Object.values(l.lexicon).slice(0,7).map(w=>'<tr><td>'+esc((w.senses||[w.meaning]).join(" / "))+'</td><td><strong>'+esc(displayForm(w.form))+'</strong></td></tr>').join("")+'</tbody></table></div></div>';
+ $("#languageDetail").innerHTML=html;\n $("#graftPhonemeBtn").onclick=()=>phonemeEditModal(f,l,"graft");\n $("#prunePhonemeBtn").onclick=()=>phonemeEditModal(f,l,"prune");
 }
 function renderEvents(events,target){const el=$("#"+target);if(!events.length){el.innerHTML='<p>'+t("noHistory")+'</p>';return}el.innerHTML=events.slice(0,target==="fullHistory"?250:6).map(e=>'<div class="event"><i></i><div><strong>'+esc(t(e.type)||t("unknown"))+'</strong><div>'+esc(e.detail||"")+'</div><time>'+new Date(e.at).toLocaleString(lang==="ja"?"ja-JP":"en-US")+'</time></div></div>').join("")}
 function renderLanguageList(){const f=active();if(!f){$("#languageTable").innerHTML='<p>'+t("noLanguages")+'</p>';return}const rows=Object.values(f.languages).map(l=>'<tr><td><button class="btn" style="padding:5px 9px" data-goto="'+l.id+'">'+esc(l.name)+'</button></td><td>'+l.generation+'</td><td>'+esc(l.wordOrder)+'</td><td>'+esc(l.morphology)+'</td><td>'+Object.keys(l.lexicon).length+'</td></tr>').join("");$("#languageTable").innerHTML='<table class="vocab"><thead><tr><th>'+t("language")+'</th><th>Gen.</th><th>'+t("wordOrder")+'</th><th>'+t("morphology")+'</th><th>'+t("vocabulary")+'</th></tr></thead><tbody>'+rows+'</tbody></table>';$$("[data-goto]").forEach(b=>b.onclick=()=>{selectedLanguageId=b.dataset.goto;showView("garden");render()})}
@@ -647,6 +651,44 @@ function burnActiveFamily(){
    setTimeout(beginAnimation,50);
   }
  };
+}
+function phonemeEditModal(f,l,mode){
+ const graft=mode==="graft",inventory=[...(l.vowels||[]),...(l.consonants||[])];
+ const options=inventory.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join("");
+ const body=graft?'<div class="field"><label>'+t("phonemeSymbol")+'</label><input id="phonemeSymbol" maxlength="8" placeholder="pʰ, ts, əː"></div>':'<div class="field"><label>'+t("phonemeSymbol")+'</label><select id="phonemeSymbol">'+options+'</select></div>';
+ showModal('<button class="modal-close" id="modalX">×</button><h2>'+t(graft?"graft":"prune")+'</h2><p>'+t(graft?"addPhoneme":"removePhoneme")+'</p>'+body+'<div class="modal-actions"><button class="btn" id="cancelPhoneme">'+t("cancel")+'</button><button class="btn primary" id="confirmPhoneme">'+t("save")+'</button></div>');
+ $("#modalX").onclick=closeModal;$("#cancelPhoneme").onclick=closeModal;
+ $("#confirmPhoneme").onclick=()=>{
+  const symbol=$("#phonemeSymbol").value.trim();
+  if(graft){
+   const parsed=knownPhonemeFeatures(symbol);
+   if(!parsed){toast(t("invalidPhoneme"));return}
+   if(inventory.includes(symbol)){toast(t("phonemeExists"));return}
+   if(parsed.kind==="vowel")l.vowels.push(symbol);else l.consonants.push(symbol);
+   syncPhonemeInventory(l);addEvent(f,"soundChange",l.id,(lang==="ja"?"接ぎ木：":"Grafted phoneme: ")+symbol);
+   closeModal();render();persist();toast(t("graftDone"));return;
+  }
+  if(!inventory.includes(symbol)){toast(t("phonemeMissing"));return}
+  const kind=l.vowels.includes(symbol)?"vowel":"consonant";
+  const candidates=inventory.filter(x=>x!==symbol&&(kind==="vowel"?l.vowels:l.consonants).includes(x));
+  const replacement=candidates.map(x=>({symbol:x,distance:featureDistance(symbol,x,l)})).filter(x=>Number.isFinite(x.distance)).sort((a,b)=>a.distance-b.distance)[0]?.symbol||null;
+  const adapt=form=>{
+   const segs=ipaSegments(form).map(x=>baseSegment(x)===symbol?(replacement||null):x).filter(Boolean);
+   return normalizeRepeatedVowels(encodeSegments(segs),l.vowels.filter(x=>x!==symbol));
+  };
+  for(const w of Object.values(l.lexicon||{})){w.form=adapt(w.form);if(!ipaSegments(w.form).length)w.form=makeWord(l.vowels.filter(x=>x!==symbol),l.consonants.filter(x=>x!==symbol),l.syllables)}
+  for(const g of l.grammaticalizations||[]){if(g.form)g.form=adapt(g.form);if(g.sourceForm)g.sourceForm=adapt(g.sourceForm)}
+  l.vowels=l.vowels.filter(x=>x!==symbol);l.consonants=l.consonants.filter(x=>x!==symbol);
+  syncPhonemeInventory(l);addEvent(f,"soundChange",l.id,(lang==="ja"?"枝を折る：":"Pruned phoneme: ")+symbol+(replacement?" → "+replacement:""));
+  closeModal();render();persist();toast(t("pruneDone"));
+ };
+}
+function knownPhonemeFeatures(symbol){
+ const raw=String(symbol||"").trim(),base=raw.replace(/ː$/u,"");
+ if(vowelFeatures(base))return {kind:"vowel"};
+ const consonantBase=base.replace(/(?:ʰ|ʷ|ʲ|ˠ|ˤ|̥|̬|̃|̩|̯)+$/u,"");
+ if(CONSONANT_FEATURES[consonantBase]||base==="ts")return {kind:"consonant"};
+ return null;
 }
 function showModal(html){$("#modalRoot").innerHTML='<div class="modal-back" id="modalBack"><div class="modal" role="dialog" aria-modal="true">'+html+'</div></div>';$("#modalBack").addEventListener("click",e=>{if(e.target.id==="modalBack")closeModal()})}
 function closeModal(){$("#modalRoot").innerHTML=""}
