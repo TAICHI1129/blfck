@@ -146,8 +146,8 @@ function applySoundChange(l,f){
  if(Object.keys(devoicing).some(x=>hasC(x)&&words.some(w=>ipaSegments(w.form).at(-1)===x)))
   add("final-devoicing","Final obstruent devoicing",.75,(a,i)=>i===a.length-1&&!!devoicing[a[i]],(a,i)=>devoicing[a[i]],"_#");
  const nasalPlace={p:"m",b:"m",m:"m",f:"ɱ",v:"ɱ",t:"n",d:"n",k:"ŋ",g:"ŋ",q:"ɴ"};
- if(words.some(w=>/[mnɲŋ](?=[pbmkg])/u.test(w.form)))
-  add("nasal-assimilation","Nasal place assimilation",1.25,(a,i)=>["m","n","ɲ","ŋ"].includes(a[i])&&i<a.length-1&&!!nasalPlace[a[i+1]],(a,i)=>nasalPlace[a[i+1]],"N_PLACE");
+ if(words.some(w=>ipaSegments(w.form).some((x,i,a)=>["m","n","ɲ","ŋ"].includes(x)&&i<a.length-1&&nasalPlace[a[i+1]]&&nasalPlace[a[i+1]]!==x)))
+  add("nasal-assimilation","Nasal place assimilation",1.25,(a,i)=>["m","n","ɲ","ŋ"].includes(a[i])&&i<a.length-1&&!!nasalPlace[a[i+1]]&&nasalPlace[a[i+1]]!==a[i],(a,i)=>nasalPlace[a[i+1]],"N_PLACE");
  const palatal={t:"t͡ʃ",d:"d͡ʒ",k:"c",g:"ɟ",s:"ʃ",n:"ɲ"},front=frontVowels(l);
  if(front.length&&Object.keys(palatal).some(x=>hasC(x)&&words.some(w=>{const a=ipaSegments(w.form);return a.some((s,i)=>palatal[s]&&front.includes(a[i+1]))})))
   add("palatalization","Palatalization before front vowels",1,(a,i)=>!!palatal[a[i]]&&front.includes(a[i+1]),(a,i)=>palatal[a[i]],"_FRONT");
@@ -242,24 +242,24 @@ function applyLexical(l,f){
  l.divergence+=.2;
 }
 function applyBorrowing(l,f){
- const others=alive(f).filter(x=>x.id!==l.id&&Math.abs(x.generation-l.generation)<=1);
+ const others=alive(f).filter(x=>x.id!==l.id&&x.generation===l.generation);
  if(!others.length)return;
- const donor=pick(others),source=pick(Object.values(donor.lexicon));
- if(!source||!source.meaning)return;
- const donorV=new Set(donor.vowels||[]),donorC=new Set(donor.consonants||[]);
+ const donor=pick(others),donorWords=Object.values(donor.lexicon);
+ const eligible=donorWords.filter(w=>w.meaning&&!Object.values(l.lexicon).some(x=>x.form===w.form&&x.borrowedFrom===donor.name));
+ if(!eligible.length)return;
+ const source=pick(eligible),donorV=new Set(donor.vowels||[]),donorC=new Set(donor.consonants||[]);
  const targetV=l.vowels,targetC=l.consonants;
  const vf=x=>{const front="iyɪʏeøɛœæ",back="uʊoɔɯɤɑɒ",high="iuɪʊyʏɨʉɯ",low="aæɑɒɐ";return {height:high.includes(x)?3:low.includes(x)?1:2,back:front.includes(x)?-1:back.includes(x)?1:0}};
  const cf=x=>/[ptkbdgqʔcɟ]/u.test(x)?"stop":/[mnɲŋɳɴɱ]/u.test(x)?"nasal":/[fszʃʒʂʐxɣχʁθðhvçʝ]/u.test(x)?"fricative":/[lrɾɽʎʟ]/u.test(x)?"liquid":/[wjɥɰ]/u.test(x)?"glide":"other";
- const segments=source.form.match(/t͡ʃ|d͡ʒ|./gu)||[...source.form];
- const form=segments.map(x=>{
+ const form=ipaSegments(source.form).map(x=>{
   if(targetV.includes(x)||targetC.includes(x))return x;
-  if(donorV.has(x)){const f=vf(x);return targetV.slice().sort((a,b)=>(Math.abs(vf(a).height-f.height)+Math.abs(vf(a).back-f.back))-(Math.abs(vf(b).height-f.height)+Math.abs(vf(b).back-f.back)))[0]||pick(targetV)}
-  if(donorC.has(x)){const same=targetC.filter(y=>cf(y)===cf(x));return pick(same.length?same:targetC)}
+  if(donorV.has(x)){const f0=vf(x);return targetV.slice().sort((a,b)=>(Math.abs(vf(a).height-f0.height)+Math.abs(vf(a).back-f0.back))-(Math.abs(vf(b).height-f0.height)+Math.abs(vf(b).back-f0.back)))[0]||x}
+  if(donorC.has(x)){const same=targetC.filter(y=>cf(y)===cf(x));return pick(same.length?same:targetC)||x}
   return x;
  }).join("");
  const key=source.meaning+"#loan-"+uid();
  l.lexicon[key]={id:uid(),form,meaning:source.meaning,pos:source.pos||"other",history:["lexical borrowing"],borrowedFrom:donor.name};
- l.divergence+=.12;addEvent(f,"borrow",l.id,source.meaning+" borrowed from "+donor.name);
+ l.divergence+=.12;addEvent(f,"borrow",l.id,source.meaning+" borrowed from "+donor.name+" (phonologically adapted)");
 }
 function splitLanguage(f,parent){
  if(!parent.alive||Object.keys(f.languages).length>=120||parent.generation>=7||parent.children.length>=3)return;
