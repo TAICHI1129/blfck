@@ -661,7 +661,7 @@ function burnActiveFamily(){
 function phonemeEditModal(f,l,mode){
  const graft=mode==="graft",inventory=[...(l.vowels||[]),...(l.consonants||[])];
  const options=inventory.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join("");
- const body=graft?'<div class="field"><label>'+t("phonemeSymbol")+'</label><input id="phonemeSymbol" maxlength="8" placeholder="pʰ, ts, əː"></div>':'<div class="field"><label>'+t("phonemeSymbol")+'</label><select id="phonemeSymbol">'+options+'</select></div>';
+ const body=graft?'<div class="field"><label>'+t("phonemeSymbol")+'</label><input id="phonemeSymbol" maxlength="8" placeholder="pʰ, ts, t͡s"></div>':'<div class="field"><label>'+t("phonemeSymbol")+'</label><select id="phonemeSymbol">'+options+'</select></div>';
  showModal('<button class="modal-close" id="modalX">×</button><h2>'+t(graft?"graft":"prune")+'</h2><p>'+t(graft?"addPhoneme":"removePhoneme")+'</p>'+body+'<div class="modal-actions"><button class="btn" id="cancelPhoneme">'+t("cancel")+'</button><button class="btn primary" id="confirmPhoneme">'+t("save")+'</button></div>');
  $("#modalX").onclick=closeModal;$("#cancelPhoneme").onclick=closeModal;
  $("#confirmPhoneme").onclick=()=>{
@@ -676,6 +676,8 @@ function phonemeEditModal(f,l,mode){
   }
   if(!inventory.includes(symbol)){toast(t("phonemeMissing"));return}
   const kind=l.vowels.includes(symbol)?"vowel":"consonant";
+  if(kind==="vowel"&&l.vowels.length<=1){toast(lang==="ja"?"母音を1つ以上残してください。":"Keep at least one vowel.");return}
+  if(kind==="consonant"&&l.consonants.length<=1){toast(lang==="ja"?"子音を1つ以上残してください。":"Keep at least one consonant.");return}
   const candidates=inventory.filter(x=>x!==symbol&&(kind==="vowel"?l.vowels:l.consonants).includes(x));
   const replacement=candidates.map(x=>({symbol:x,distance:featureDistance(symbol,x,l)})).filter(x=>Number.isFinite(x.distance)).sort((a,b)=>a.distance-b.distance)[0]?.symbol||null;
   const adapt=form=>{
@@ -690,7 +692,9 @@ function phonemeEditModal(f,l,mode){
  };
 }
 function knownPhonemeFeatures(symbol){
- const raw=String(symbol||"").trim(),base=raw.replace(/ː$/u,"");
+ const raw=String(symbol||"").trim();
+ if(raw.endsWith("ː"))return null;
+ const base=raw;
  if(vowelFeatures(base))return {kind:"vowel"};
  const consonantBase=base.replace(/(?:ʰ|ʷ|ʲ|ˠ|ˤ|̥|̬|̃|̩|̯)+$/u,"");
  if(CONSONANT_FEATURES[consonantBase]||base==="ts")return {kind:"consonant"};
