@@ -540,18 +540,34 @@ function burnActiveFamily(){
  showModal('<button class="modal-close" id="modalX">×</button><h2>'+t("burnConfirmTitle")+'</h2><p>'+t("burnConfirmText")+'</p><p><strong>'+esc(f.name)+'</strong></p><div class="modal-actions"><button class="btn" id="cancelBurn">'+t("cancel")+'</button><button class="btn danger" id="confirmBurn">'+t("burnConfirm")+'</button></div>');
  $("#modalX").onclick=closeModal;$("#cancelBurn").onclick=closeModal;
  $("#confirmBurn").onclick=()=>{
-  closeModal();burningFamilyId=f.id;$("#burnTreeBtn").disabled=true;document.body.insertAdjacentHTML("beforeend",'<div class="global-nightfall" aria-hidden="true"></div>');
-  const wrap=$("#treeWrap");wrap.classList.add("burning");
+  closeModal();burningFamilyId=f.id;$("#burnTreeBtn").disabled=true;
+  const wrap=$("#treeWrap");
+  wrap.classList.remove("burning");
+  wrap.querySelector(".burn-overlay")?.remove();
+  $(".global-nightfall")?.remove();
   wrap.insertAdjacentHTML("beforeend",'<div class="burn-overlay" aria-hidden="true"><span class="smoke smoke-a"></span><span class="smoke smoke-b"></span><span class="smoke smoke-c"></span><span class="flame flame-a"></span><span class="flame flame-b"></span><span class="flame flame-c"></span><span class="flame flame-d"></span><span class="flame flame-e"></span><span class="ember ember-a"></span><span class="ember ember-b"></span><span class="ember ember-c"></span><span class="ember ember-d"></span><span class="ember ember-e"></span><span class="ash ash-a"></span><span class="ash ash-b"></span><span class="ash ash-c"></span><span class="ash ash-d"></span><span class="burn-caption">'+t("farewell")+'</span></div>');
-  setTimeout(()=>{
-   families=families.filter(x=>x.id!==f.id);activeId=families[0]?.id||null;selectedLanguageId=null;burningFamilyId=null;
-   render();persist();toast(t("burned"));
+  const nightfall=document.createElement("div");
+  nightfall.className="global-nightfall";
+  nightfall.setAttribute("aria-hidden","true");
+  const beginAnimation=()=>{
+   document.body.appendChild(nightfall);
+   wrap.classList.add("burning");
    setTimeout(()=>{
-    const nightfall=$(".global-nightfall");
-    if(nightfall)nightfall.classList.add("returning");
-    setTimeout(()=>nightfall?.remove(),3000);
-   },5000);
-  },7200);
+    wrap.classList.remove("burning");
+    families=families.filter(x=>x.id!==f.id);activeId=families[0]?.id||null;selectedLanguageId=null;burningFamilyId=null;
+    render();persist();toast(t("burned"));
+    setTimeout(()=>{
+     if(nightfall.isConnected)nightfall.classList.add("returning");
+     setTimeout(()=>nightfall.remove(),3000);
+    },5000);
+   },7200);
+  };
+  // Let the modal close and the inserted fire layer reach a painted frame before starting CSS animations.
+  if(typeof requestAnimationFrame==="function"){
+   requestAnimationFrame(()=>requestAnimationFrame(beginAnimation));
+  }else{
+   setTimeout(beginAnimation,50);
+  }
  };
 }
 function showModal(html){$("#modalRoot").innerHTML='<div class="modal-back" id="modalBack"><div class="modal" role="dialog" aria-modal="true">'+html+'</div></div>';$("#modalBack").addEventListener("click",e=>{if(e.target.id==="modalBack")closeModal()})}
