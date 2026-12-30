@@ -301,7 +301,7 @@ function tickFamily(f){
  f.lastTick=(f.lastTick||Date.now())+interval;f.lastUpdated=Date.now();f.elapsed=(f.lastUpdated-f.createdAt)/1000;f.simulatedYears=(f.simulatedYears||0)+100;
 }
 function catchUpAll(){
- const now=Date.now();
+ const now=Date.now();let changed=false;
  for(const f of families){
   if(f.paused)continue;
   const interval=180000/(Number(f.speed)||speed||1);
@@ -311,9 +311,10 @@ function catchUpAll(){
    f.lastTick=last;
    tickFamily(f);
    last=Number(f.lastTick)||last+interval;
-   guard++;
+   changed=true;guard++;
   }
  }
+ return changed;
 }
 function formatAge(years){const n=Math.max(0,Math.floor(Number(years)||0));return lang==="ja"?n.toLocaleString("ja-JP")+"年":n.toLocaleString("en-US")+" years"}
 function render(){const f=active();$("#familyCount").textContent=families.length;$("#statFamilies").textContent=families.length;$("#statLanguages").textContent=families.reduce((n,x)=>n+alive(x).length,0);$("#statBranches").textContent=families.reduce((n,x)=>n+Object.values(x.languages).reduce((a,l)=>a+l.children.length,0),0);$("#gardenList").innerHTML=families.map(x=>'<button class="garden-item '+(x.id===activeId?'active':'')+'" data-family="'+x.id+'"><span class="garden-dot"></span><span>'+esc(x.name)+'</span></button>').join("")||'<p style="font-size:12px;color:var(--muted);padding:0 8px">'+t("noLanguages")+'</p>';$$("[data-family]").forEach(b=>b.onclick=()=>{activeId=b.dataset.family;selectedLanguageId=null;render()});
@@ -343,8 +344,24 @@ function importData(file){const reader=new FileReader();reader.onload=()=>{try{c
 function setLanguage(v){lang=v==="ja"?"ja":"en";localStorage.setItem("blfck-language",lang);document.documentElement.lang=lang;$$("[data-i]").forEach(el=>{const key=el.dataset.i;if(I18N[lang][key])el.textContent=t(key)});render();$("#speedSelect").value=String(speed)}
 $("#language").value=lang;$("#language").onchange=e=>setLanguage(e.target.value);document.documentElement.lang=lang;$$("[data-i]").forEach(el=>{if(I18N[lang][el.dataset.i])el.textContent=t(el.dataset.i)});
 $("#plantBtn").onclick=seedModal;$("#newFamilyBtn").onclick=seedModal;$("#pauseBtn").onclick=()=>{const f=active();if(!f)return;f.paused=!f.paused;if(!f.paused)f.lastTick=Date.now();render();persist()};$("#exportBtn").onclick=exportData;$("#settingsExport").onclick=exportData;$("#importBtn").onclick=()=>$("#importFile").click();$("#settingsImport").onclick=()=>$("#importFile").click();$("#importFile").onchange=e=>{if(e.target.files[0])importData(e.target.files[0]);e.target.value=""};$("#speedSelect").onchange=e=>{speed=Number(e.target.value);families.forEach(f=>f.speed=speed);localStorage.setItem("blfck-speed",String(speed));persist();toast(t("settingsSaved"))};$$("[data-view]").forEach(b=>b.onclick=()=>showView(b.dataset.view));
-async function boot(){await restore();families.forEach(f=>{f.speed=speed});render();persist();tickTimer=setInterval(()=>{const before=JSON.stringify(families.map(f=>[f.id,f.lastTick,Object.keys(f.languages).length,f.events.length]));catchUpAll();const after=JSON.stringify(families.map(f=>[f.id,f.lastTick,Object.keys(f.languages).length,f.events.length]));if(before!==after){render();persist()}else if(active()){$("#statAge").textContent=formatAge(active().simulatedYears||0);renderGrowthStatus(active())}},1000)}
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){catchUpAll();render();persist()}});
+async function boot(){await restore();families.forEach(f=>{f.speed=speed});render();persist()}
+function startGrowthClock(){
+ if(tickTimer)clearInterval(tickTimer);
+ tickTimer=setInterval(()=>{
+  try{
+   const changed=catchUpAll();
+   if(changed){render();persist()}
+   else if(active()){
+    $("#statAge").textContent=formatAge(active().simulatedYears||0);
+    renderGrowthStatus(active());
+   }
+  }catch(error){
+   console.error("Language garden growth cycle failed:",error);
+  }
+ },1000);
+}
+startGrowthClock();
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){const changed=catchUpAll();render();if(changed)persist();else if(active())renderGrowthStatus(active())}});
 window.addEventListener("beforeunload",()=>{if(db){const tx=db.transaction("state","readwrite");tx.objectStore("state").put({families,activeId,speed,version:1},"main")}});
 boot();
 })();
