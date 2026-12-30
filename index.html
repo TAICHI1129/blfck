@@ -257,7 +257,7 @@ function phonotacticOccupancy(l){
  if(!forms.length)return 0;
  const shapes=new Map();
  for(const segments of forms){
-  const shape=segments.map(x=>(l.vowels||[]).includes(baseSegment(x))?"V":"C").join("");
+  const shape=segments.map(x=>segmentFeatures(x,l)?.kind==="vowel"?"V":"C").join("");
   if(!shapes.has(shape))shapes.set(shape,new Set());
   shapes.get(shape).add(segments.join("\u0001"));
  }
