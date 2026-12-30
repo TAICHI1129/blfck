@@ -617,7 +617,8 @@ function deleteSelectedLanguage(f){
  const wasPaused=f.paused;
  f.paused=true;
  deletingLanguageId=l.id;
- const wrap=$("#treeWrap"),svg=wrap.querySelector("svg");\n wrap.classList.add("branch-deleting");
+ const wrap=$("#treeWrap"),svg=wrap.querySelector("svg");
+ wrap.classList.add("branch-deleting");
  const target=svg?.querySelector('[data-node="'+CSS.escape(l.id)+'"]');
  if(target){
   const nodeRect=target.getBoundingClientRect(),wrapRect=wrap.getBoundingClientRect();
@@ -637,7 +638,8 @@ function deleteSelectedLanguage(f){
  addEvent(f,"languageDeleted",l.ancestor||l.id,t("deleteLanguageEvent")+deletedName+" ("+doomed.size+")");
  const button=$("#deleteLanguageBtn");if(button)button.disabled=true;
  setTimeout(()=>{
-  wrap.querySelector(".language-plea")?.remove();\n  wrap.classList.remove("branch-deleting");
+  wrap.querySelector(".language-plea")?.remove();
+  wrap.classList.remove("branch-deleting");
   if(l.ancestor&&f.languages[l.ancestor]){
    f.languages[l.ancestor].children=(f.languages[l.ancestor].children||[]).filter(id=>!doomed.has(id));
    doomed.forEach(id=>delete f.languages[id]);
