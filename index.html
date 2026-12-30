@@ -300,6 +300,21 @@ function tickFamily(f){
  const interval=180000/(f.speed||speed||1);
  f.lastTick=(f.lastTick||Date.now())+interval;f.lastUpdated=Date.now();f.elapsed=(f.lastUpdated-f.createdAt)/1000;f.simulatedYears=(f.simulatedYears||0)+100;
 }
+function catchUpAll(){
+ const now=Date.now();
+ for(const f of families){
+  if(f.paused)continue;
+  const interval=180000/(Number(f.speed)||speed||1);
+  let last=Number(f.lastTick)||Number(f.createdAt)||now;
+  let guard=0;
+  while(now>=last+interval&&guard<1000){
+   f.lastTick=last;
+   tickFamily(f);
+   last=Number(f.lastTick)||last+interval;
+   guard++;
+  }
+ }
+}
 function formatAge(years){const n=Math.max(0,Math.floor(Number(years)||0));return lang==="ja"?n.toLocaleString("ja-JP")+"年":n.toLocaleString("en-US")+" years"}
 function render(){const f=active();$("#familyCount").textContent=families.length;$("#statFamilies").textContent=families.length;$("#statLanguages").textContent=families.reduce((n,x)=>n+alive(x).length,0);$("#statBranches").textContent=families.reduce((n,x)=>n+Object.values(x.languages).reduce((a,l)=>a+l.children.length,0),0);$("#gardenList").innerHTML=families.map(x=>'<button class="garden-item '+(x.id===activeId?'active':'')+'" data-family="'+x.id+'"><span class="garden-dot"></span><span>'+esc(x.name)+'</span></button>').join("")||'<p style="font-size:12px;color:var(--muted);padding:0 8px">'+t("noLanguages")+'</p>';$$("[data-family]").forEach(b=>b.onclick=()=>{activeId=b.dataset.family;selectedLanguageId=null;render()});
 const langCount=f?alive(f).length:0,branches=f?Object.values(f.languages).reduce((n,l)=>n+l.children.length,0):0;$("#statLanguages").textContent=langCount;$("#statBranches").textContent=branches;$("#statAge").textContent=f?formatAge(f.simulatedYears||0):"—";$("#pauseBtn").disabled=!f;$("#pauseBtn").textContent=f?(f.paused?t("resume"):t("pause")):t("pause");$("#plantBtn").disabled=false;
