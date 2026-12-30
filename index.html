@@ -214,7 +214,7 @@ function segmentFeatures(segment,l){
  const v=vowelFeatures(base);
  if(v){const [height,backness,round]=v;return {kind:"vowel",syllabic:1,height,backness,high:height===3?1:0,closeMid:height===2?1:0,openMid:height===1?1:0,low:height===0?1:0,front:backness<0?1:0,central:backness===0?1:0,back:backness>0?1:0,round,long:String(segment).endsWith("ː")?1:0}}
  if(base==="ts")return {...CONSONANT_FEATURES["t͡s"],long:0};
- const modified=base.replace(/(?:[\\p{M}]|[ʰʷʲˠˤʼⁿˡᵊᶣᶹ])+$/u,"");
+ const modified=base.replace(/(?:[\p{M}]|[ʰʷʲˠˤʼⁿˡᵊᶣᶹ])+$/u,"");
  const tied=modified.split(/[͜͡]/u).filter(Boolean);
  if(tied.length===2&&tied.every(part=>!!CONSONANT_FEATURES[part])){const first=CONSONANT_FEATURES[tied[0]],second=CONSONANT_FEATURES[tied[1]];return {...first,manner:second.manner==="fricative"?"affricate":first.manner,delayedRelease:second.manner==="fricative"?1:0,sibilant:second.sibilant||0,long:0}}
  const c=CONSONANT_FEATURES[modified];
@@ -733,7 +733,7 @@ function phonemeEditModal(f,l,mode){
  $("#confirmPhoneme").onclick=()=>{
   const raw=$("#phonemeSymbol").value.trim();
   if(graft){
-   const symbols=[...new Set(raw.split(/[,、;\\s]+/u).map(x=>x.normalize("NFC")).filter(Boolean))];
+   const symbols=[...new Set(raw.split(/[,、;\s]+/u).map(x=>x.normalize("NFC")).filter(Boolean))];
    if(!symbols.length){toast(t("invalidPhoneme"));return}
    const classified=symbols.map(symbol=>({symbol,kind:knownPhonemeFeatures(symbol)?.kind||null}));
    const additions=classified.filter(x=>x.kind&&!inventory.includes(x.symbol)).map(x=>x.symbol);
@@ -778,7 +778,7 @@ function knownPhonemeFeatures(symbol){
  if(raw.endsWith("ː"))return null;
  const base=raw;
  if(vowelFeatures(base))return {kind:"vowel"};
- const consonantBase=base.replace(/(?:[\\p{M}]|[ʰʷʲˠˤʼⁿˡᵊᶣᶹ])+$/u,"");
+ const consonantBase=base.replace(/(?:[\p{M}]|[ʰʷʲˠˤʼⁿˡᵊᶣᶹ])+$/u,"");
  if(CONSONANT_FEATURES[consonantBase]||base==="ts"||IPA_CONS.includes(consonantBase))return {kind:"consonant"};
  const tied=consonantBase.split(/[͜͡]/u).filter(Boolean);
  if(tied.length===2&&tied.every(part=>!!CONSONANT_FEATURES[part]))return {kind:"consonant"};
