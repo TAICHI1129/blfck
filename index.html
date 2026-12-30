@@ -140,7 +140,7 @@ function frontVowels(l){return (l.vowels||[]).filter(x=>"iyɪʏeøɛœæɨ".incl
 function applySoundChange(l,f){
  const words=Object.values(l.lexicon),V=l.vowels||[],C=l.consonants||[];
  if(!words.length)return;
- const vowelSet=new Set(V),consSet=new Set(C),observed=new Set(words.flatMap(w=>ipaSegments(w.form))),hasV=x=>vowelSet.has(x),hasC=x=>consSet.has(x)||observed.has(x);
+ const vowelSet=new Set(V),consSet=new Set(C),observed=new Set(words.flatMap(w=>ipaSegments(w.form))),hasV=x=>vowelSet.has(x)||(observed.has(x)&&IPA_VOWELS.includes(x)),hasC=x=>consSet.has(x)||(observed.has(x)&&!IPA_VOWELS.includes(x));
  const rules=[],add=(id,title,weight,match,change,description,contrastive=false)=>rules.push({id,title,weight,match,change,description,contrastive});
  const voicing={p:"b",t:"d",k:"g",f:"v",s:"z",ʃ:"ʒ",θ:"ð"};
  if(Object.keys(voicing).some(x=>hasC(x)&&words.some(w=>{const a=ipaSegments(w.form);return a.some((s,i)=>voicing[s]&&i>0&&i<a.length-1&&hasV(a[i-1])&&hasV(a[i+1]))})))
@@ -206,9 +206,14 @@ function applySoundChange(l,f){
  addEvent(f,"soundChange",l.id,rule.title+" / "+rule.description+" ("+affected+" segment tokens affected; change "+record.order+")");
 }
 function reduceGrammaticalForm(form,stage){
- const a=ipaSegments(form);
- if(stage===1&&a.length>2)return a.slice(0,-1).join("");
- if(stage>=2&&a.length>2)return a.slice(-2).join("");
+ const a=ipaSegments(form);if(a.length<3)return form;
+ const last=a[a.length-1];
+ if(stage===1&&IPA_VOWELS.includes(last))return a.slice(0,-1).join("");
+ if(stage>=2){
+  const finalLenition={p:"ɸ",b:"β",t:"θ",d:"ð",k:"x",g:"ɣ"};
+  if(finalLenition[last])return a.slice(0,-1).concat(finalLenition[last]).join("");
+  if(IPA_VOWELS.includes(last))return a.slice(0,-1).join("");
+ }
  return form;
 }
 function applyGrammar(l,f){
@@ -224,7 +229,7 @@ function applyGrammar(l,f){
   {source:"after",target:"after",type:"temporal-noun-to-adposition"}
  ];
  const advancing=l.grammaticalizations.filter(x=>x.stage<2);
- if(advancing.length&&Math.random()<.65){
+ if(advancing.length&&Math.random()<.08){
   const g=pick(advancing);g.stage++;g.form=reduceGrammaticalForm(g.sourceForm,g.stage);
   g.history??=[];g.history.push(g.stage===1?"cliticization":"affixation");
   l.divergence+=.22;addEvent(f,"grammarChange",l.id,g.source+" > "+g.target+": "+(g.stage===1?"analytic construction → clitic":"clitic → affix"));return;
