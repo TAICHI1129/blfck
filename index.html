@@ -517,14 +517,14 @@ function applyBorrowing(l,f){
  const eligible=donorWords.filter(w=>w.meaning&&!Object.values(l.lexicon).some(x=>x.sourceLexemeId===w.id&&x.borrowedFromId===donor.id));
  if(!eligible.length)return;
  const source=pick(eligible),targetV=l.vowels||[],targetC=l.consonants||[];
- const form=ipaSegments(source.form).map(segment=>{
+ const form=encodeSegments(ipaSegments(source.form).map(segment=>{
   const base=baseSegment(segment),long=segment.endsWith("ː");
   if(targetV.includes(base)||targetC.includes(base))return segment;
   const bundle=segmentFeatures(base,donor),candidates=bundle?.kind==="vowel"?targetV:targetC;
   if(!candidates.length)return segment;
   const nearest=candidates.map(symbol=>({symbol,distance:featureDistance(base,symbol,donor,l)})).filter(x=>Number.isFinite(x.distance)).sort((a,b)=>a.distance-b.distance)[0];
   return nearest?nearest.symbol+(long?"ː":""):segment;
- }).join("");
+ }));
  const key=source.meaning+"#loan-"+uid();
  l.lexicon[key]={id:uid(),form,meaning:source.meaning,pos:source.pos||"other",history:["lexical borrowing"],boundaries:{initial:"#",final:"#"},borrowedFrom:donor.name,borrowedFromId:donor.id,sourceLexemeId:source.id};
  l.divergence+=.12;addEvent(f,"borrow",l.id,source.meaning+" borrowed from "+donor.name+" (phonologically adapted)");
