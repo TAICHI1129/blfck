@@ -348,12 +348,13 @@ function addEnvironmentMapRule(rules,l,id,title,weight,mapping,environment,contr
  const context=compileEnvironment(environment,l);
  rules.push({id,title,weight,match:(a,i)=>Object.prototype.hasOwnProperty.call(mapping,a[i])&&context(a,i),change:(a,i)=>mapping[a[i]],description:environment,contrastive});
 }
-function applySoundChange(l,f){
+function applySoundChange(l,f,depth=0){
  const words=Object.values(l.lexicon),V=l.vowels||[],C=l.consonants||[];
  if(!words.length)return;
+ const occupancyInstability=phonotacticPressure(l);
  syncPhonemeInventory(l);
  const observed=[...new Set(words.flatMap(w=>ipaSegments(w.form)))],rules=[];
- const hasC=x=>!!CONSONANT_FEATURES[baseSegment(x)],hasV=x=>!!vowelFeatures(baseSegment(x));
+ const hasC=x=>segmentFeatures(x,l)?.kind==="consonant",hasV=x=>segmentFeatures(x,l)?.kind==="vowel";
  const add=(id,title,weight,match,change,description,contrastive=true,featureChange=null)=>{
   let pressure=0,count=0;
   for(const word of words){const a=wordSegments(word.form,word);for(let i=1;i<a.length-1;i++)if(match(a,i)){
@@ -457,6 +458,7 @@ function applySoundChange(l,f){
  l.soundChangeHistory.push(record);
  l.divergence+=Math.min(.9,.2+affected/Math.max(1,words.length)*.7);
  addEvent(f,"soundChange",l.id,rule.title+" / "+rule.description+" ("+affected+" segment tokens affected; change "+record.order+")");
+ if(depth===0&&occupancyInstability>0&&Math.random()<occupancyInstability*.35)applySoundChange(l,f,1);
 }
 function reduceGrammaticalForm(form,stage){
  const a=ipaSegments(form);if(a.length<3)return form;
