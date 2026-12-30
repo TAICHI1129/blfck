@@ -143,7 +143,7 @@ function applySoundChange(l,f){
  add("sibilant-retraction","Sibilant retraction before front vowels",w=>/[sz](?=[ieɛɪyøœɨ])/u.test(w),w=>w.replace(/s(?=[ieɛɪyøœɨ])/gu,"ʃ").replace(/z(?=[ieɛɪyøœɨ])/gu,"ʒ"),{s:"ʃ",z:"ʒ"});
  add("rhotacism","Intervocalic rhotacism",w=>/[aeiouə][szl][aeiouə]/u.test(w),w=>w.replace(/([aeiouə])[szl]([aeiouə])/gu,"$1r$2"),{s:"r",z:"r",l:"r"});
  add("fricative-weakening","Intervocalic fricative weakening",w=>/[aeiouə][sfv][aeiouə]/u.test(w),w=>w.replace(/([aeiouə])s([aeiouə])/gu,"$1h$2").replace(/([aeiouə])f([aeiouə])/gu,"$1h$2").replace(/([aeiouə])v([aeiouə])/gu,"$1ɦ$2"),{s:"h",f:"h",v:"ɦ"});
- add("vowel-raising","Vowel raising",w=>V.some(x=>["e","ɛ","æ","a","ɔ","o"].includes(x)&&w.includes(x)),w=>w.replace(/e/gu,"i").replace(/ɛ/gu,"e").replace(/æ/gu,"ɛ").replace(/a/gu,"ɐ").replace(/ɔ/gu,"o").replace(/o/gu,"u"),{e:"i",ɛ:"e",æ:"ɛ",a:"ɐ",ɔ:"o",o:"u"});
+ add("vowel-raising","Vowel raising",w=>V.some(x=>["e","ɛ","æ","a","ɔ","o"].includes(x)&&w.includes(x)),w=>w.replace(/[eɛæaɔo]/gu,x=>({e:"i",ɛ:"e",æ:"ɛ",a:"ɐ",ɔ:"o",o:"u"}[x]||x)),{e:"i",ɛ:"e",æ:"ɛ",a:"ɐ",ɔ:"o",o:"u"});
  add("vowel-lowering","Vowel lowering",w=>V.some(x=>["i","ɪ","u","ʊ","e","o"].includes(x)&&w.includes(x)),w=>w.replace(/[iɪuʊeo]/gu,x=>({i:"e",ɪ:"e",u:"o",ʊ:"o",e:"ɛ",o:"ɔ"}[x]||x)),{i:"e",ɪ:"e",u:"o",ʊ:"o",e:"ɛ",o:"ɔ"});
  add("vowel-merger","Vowel merger",w=>V.length>3&&V[1]&&w.includes(V[1]),w=>w.replaceAll(V[1],V[0]),{[V[1]]:V[0]});
  add("cluster-epenthesis","Epenthesis in consonant clusters",w=>/[ptkbdgfsʃ][ptkbdgfsʃ]/u.test(w),w=>w.replace(/([ptkbdgfsʃ])([ptkbdgfsʃ])/gu,"$1ə$2"),{});
