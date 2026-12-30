@@ -19,7 +19,7 @@ The simulator records the change and the number of lexical items affected. Sound
 
 ## Other language change
 
-Grammatical change is represented through constrained pathways such as case syncretism, grammaticalization of distinctions, reanalysis of number and noun-class systems, changes in tense-aspect, word order, adpositions, and morphological profile. Lexical change includes semantic extension and lexical innovation. Branches inherit their parent's state at separation and subsequently evolve independently.
+Grammatical change is represented through constrained pathways such as case syncretism, grammaticalization of distinctions, reanalysis of number and noun-class systems, changes in tense-aspect, word order, adpositions, and morphological profile. Lexical change includes semantic extension represented as polysemy, lexical innovation, and borrowing between related living branches. Borrowed forms are adapted approximately to the recipient's phoneme inventory. Branches inherit their parent's state at separation and subsequently evolve independently. Contact borrowing is horizontal and therefore is not represented as descent in the family tree.
 
 The model deliberately does not claim that a single universal rate or sequence governs all languages. The three-minute cycle is a user-interface timescale: one completed cycle represents approximately one hundred simulated years. This is a visualization parameter, not a claim that all sound changes take a century.
 
@@ -35,3 +35,7 @@ The model deliberately does not claim that a single universal rate or sequence g
 ## Known limitations
 
 The current model uses a compact inventory of change pathways and illustrative event probabilities. It does not yet implement a full feature geometry, phonetic trajectories, sociolinguistic diffusion, population contact networks, detailed paradigms, or empirically fitted rates. The morphological labels summarize broad profiles and should not be interpreted as mutually exclusive types in natural languages. The tree represents descent and dialect separation, not a complete account of language contact or mixed languages.
+
+7. Traugott, Elizabeth Closs. “Semantic Change.” *Oxford Research Encyclopedia of Linguistics*, 2017. [DOI](https://doi.org/10.1093/acrefore/9780199384655.013.323)
+8. Ceuppens, Hilke, and Hendrik De Smet. “When does semantic change lead to semantic loss? Metaphor vs inference-driven metonymy.” *Journal of Historical Linguistics*, published 8 June 2026. [DOI](https://doi.org/10.1075/jhl.24047.ceu)
+9. “Networks uncover hidden lexical borrowing in Indo-European language evolution.” *Proceedings of the Royal Society B* 278, 2011, pp. 1794–1803. [DOI](https://doi.org/10.1098/rspb.2010.1917)
