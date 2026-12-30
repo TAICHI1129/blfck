@@ -20,6 +20,18 @@ The sound-change engine is inventory-aware and environment-conditioned:
 
 This is a rule-based approximation of diachronic phonology, not a complete phonetic model. Allophonic variants are recorded, but the later phonologization of those variants after loss of a conditioning environment is not yet modeled. The engine also lacks continuous acoustic trajectories, coarticulation, contrastive feature hierarchies, syllable-level prosody, and full feeding/bleeding diagnostics. Lexical diffusion is a distinct process from regular sound change and is not currently simulated as a separate probabilistic diffusion model.
 
+### Phoneme energy, local instability, and word boundaries
+
+The current engine also stores a heuristic energy value from 0 to 1 for each phoneme. Lower values increase a segment's contribution to the selection pressure for a sound-change rule; higher values reduce it. Initial values are generated from broad segment classes and articulatory features, with illustrative defaults such as /i/ below /y/ and /v/ below /b/. Values persist in each language's phoneme inventory rather than being recalculated on every cycle.
+
+Energy is a simulator parameter, not a measured physical quantity or a universal scale of articulatory effort, acoustic intensity, markedness, or perceptual salience. Its purpose is to let the model represent relative segmental susceptibility without claiming that one scalar captures all phonetic causes of sound change.
+
+Each lexical entry stores an initial and final boundary marker, both represented internally as `#`. During sound-change evaluation, every word is tokenized as `# + segments + #`; the markers are not emitted as part of the displayed IPA form. A boundary marker has only the feature `[voice: 0]`. It is a computational context symbol, not a spoken phoneme.
+
+Local instability is calculated between adjacent segments from differences in selected features. A mismatch such as `[voice: 1]` next to `[voice: 0]` contributes to instability. The engine combines the target segment's lower-energy susceptibility with the mean instability at its left and right edges to adjust the relative weight of candidate sound-change rules. This affects which rule is selected for a cycle; once selected, the rule applies regularly to all matching environments, except for the separately modeled vowel-merger diffusion probability.
+
+These values and weights are heuristic design choices. They are not empirically calibrated probabilities, and feature mismatch alone does not imply that a real language must undergo a sound change.
+
 ## Grammaticalization
 
 The grammar engine uses explicit lexical sources and developmental stages rather than randomly changing a language's typological label. Current illustrative pathways include:
