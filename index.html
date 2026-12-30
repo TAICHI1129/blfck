@@ -169,7 +169,9 @@ function ipaSegments(form){
  const raw=String(form||"");
  if(raw.includes("-"))return raw.split("-").filter(x=>x&&x!=="#"&&x!=="*");
  const symbols=[...IPA_CONS,...IPA_VOWELS].sort((a,b)=>b.length-a.length);
- const pattern=new RegExp("(?:"+symbols.join("|")+")(?:(?:\\p{M}|[ʰʷʲˠˤʼⁿˡᵊᶣᶹ])+)?ː?","gu");
+ const bases=[...IPA_CONS.filter(x=>!x.includes("͡")&&!x.includes("͜")),...IPA_VOWELS].sort((a,b)=>b.length-a.length);
+ const tied="(?:"+bases.join("|")+")"+"[͜͡]"+"(?:"+bases.join("|")+")";
+ const pattern=new RegExp("(?:"+tied+"|"+symbols.join("|")+")(?:(?:\\p{M}|[ʰʷʲˠˤʼⁿˡᵊᶣᶹ])+)?ː?","gu");
  return raw.match(pattern)||[];
 }
 function encodeSegments(segments){return "#-"+segments.filter(x=>x&&x!=="#"&&x!=="*").join("-")+"-*"}
