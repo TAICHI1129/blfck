@@ -13,11 +13,12 @@ The sound-change engine is inventory-aware and environment-conditioned:
 - It operates on IPA segment sequences, including selected multi-character affricates.
 - Candidate changes are only enabled when the relevant segments and conditioning environments occur in the current language's lexicon.
 - A selected regular sound law applies to every matching occurrence in the lexical forms in that cycle, rather than independently selecting words at random.
-- Rules are applied sequentially to the outputs of earlier rules. The order and simulated date are recorded, so later changes can feed or bleed earlier patterns.
-- Phoneme inventories are reconciled against observed lexical forms after a change. A segment is not removed from the inventory if it remains elsewhere in the lexicon.
+- Conditioned consonant changes are recorded as allophonic developments, while unconditioned vowel shifts/mergers and selected segment deletions can alter the contrastive inventory. This avoids treating every predictable surface variant as a new phoneme immediately.
+- Rules are applied sequentially to the outputs of earlier rules. The order and simulated date are recorded, so later changes can feed or bleed earlier patterns, although the engine does not yet classify all rule-order relations automatically.
+- Phoneme inventories are reconciled against observed lexical forms after contrastive changes. A segment is not removed from the inventory if it remains elsewhere in the lexicon.
 - The current pathways include intervocalic voicing and lenition, final devoicing, nasal place assimilation, palatalization before front vowels, sibilant retraction, vowel raising and lowering, vowel merger, cluster epenthesis, and final cluster reduction.
 
-This is a rule-based approximation of diachronic phonology, not a complete phonetic model. It does not yet represent continuous acoustic trajectories, coarticulation, allophonic stages, contrastive feature hierarchies, or full feeding/bleeding diagnostics. Lexical diffusion is a distinct process from regular sound change and is not currently simulated as a separate probabilistic diffusion model.
+This is a rule-based approximation of diachronic phonology, not a complete phonetic model. Allophonic variants are recorded, but the later phonologization of those variants after loss of a conditioning environment is not yet modeled. The engine also lacks continuous acoustic trajectories, coarticulation, contrastive feature hierarchies, syllable-level prosody, and full feeding/bleeding diagnostics. Lexical diffusion is a distinct process from regular sound change and is not currently simulated as a separate probabilistic diffusion model.
 
 ## Grammaticalization
 
