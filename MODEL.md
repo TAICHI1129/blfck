@@ -20,7 +20,7 @@ The sound-change engine is inventory-aware and environment-conditioned:
 
 This is a rule-based approximation of diachronic phonology, not a complete phonetic model. Allophonic variants are recorded, but the later phonologization of those variants after loss of a conditioning environment is not yet modeled. The engine also lacks continuous acoustic trajectories, coarticulation, contrastive feature hierarchies, syllable-level prosody, and full feeding/bleeding diagnostics. Lexical diffusion is a distinct process from regular sound change and is not currently simulated as a separate probabilistic diffusion model.
 
-### Phoneme energy, local instability, and word boundaries
+### Phoneme energy, local instability, word boundaries, and phonotactic occupancy
 
 The current engine also stores a heuristic energy value from 0 to 1 for each phoneme. Lower values increase a segment's contribution to the selection pressure for a sound-change rule; higher values reduce it. Initial values are generated from broad segment classes and articulatory features, with illustrative defaults such as /i/ below /y/ and /v/ below /b/. Values persist in each language's phoneme inventory rather than being recalculated on every cycle.
 
@@ -30,9 +30,9 @@ Each lexical entry stores an initial and final boundary marker, both represented
 
 Local instability is calculated between adjacent segments from differences in selected features. A mismatch such as `[voice: 1]` next to `[voice: 0]` contributes to instability. The engine combines the target segment's lower-energy susceptibility with the mean instability at its left and right edges to adjust the relative weight of candidate sound-change rules. This affects which rule is selected for a cycle; once selected, the rule applies regularly to all matching environments, except for the separately modeled vowel-merger diffusion probability.
 
-These values and weights are heuristic design choices. They are not empirically calibrated probabilities, and feature mismatch alone does not imply that a real language must undergo a sound change.
+These values and weights are heuristic design choices. They are not empirically calibrated probabilities, and feature mismatch alone does not imply that a real language must undergo a sound change.\n\nThe lexicon also receives a phonotactic-occupancy estimate. Forms are grouped by their consonant/vowel shape, and the simulator estimates the number of possible sequences for each observed shape from the current consonant and vowel inventory sizes. The ratio of distinct attested forms to this estimated capacity is transformed into a bounded pressure value. Higher occupancy increases the chance of an additional sound-change event in a cycle, with at most one extra event, as well as modestly adjusting candidate-rule weights. This is deliberately an approximation: it does not yet encode all syllable templates, positional restrictions, phoneme frequencies, morphological boundaries, or phonotactic constraints. A high occupancy is therefore a modeled source of pressure, not a claim that a language must change or that its speakers consciously avoid homophones.
 
-## Grammaticalization
+### Internal phoneme representation and manual inventory gardening\n\nLexical forms are stored as hyphen-delimited phoneme tokens with explicit word-boundary sentinels, for example `#-pʰ-a-n-ts-*`. The interface renders the same sequence by concatenating its phoneme tokens and hiding the delimiters and sentinels. This allows multi-character phonemes and modified IPA symbols to remain atomic in internal operations. Older undelimited forms are migrated during normalization using the legacy tokenizer; consequently, ambiguous multi-character segments in old exports cannot always be recovered perfectly.\n\nThe user can manually graft a recognized vowel or consonant into one selected language inventory, or prune an existing phoneme from that language. These are branch-local interventions and are recorded in the language-family history. When a phoneme is pruned, occurrences in lexical and grammaticalization forms are replaced by the nearest remaining segment of the same broad class where possible; otherwise they are deleted, and an emptied lexical form is regenerated from the remaining inventory. This is an editorial simulation control, not a claim that historical sound change normally proceeds by deliberate individual deletion.\n\n## Grammaticalization
 
 The grammar engine uses explicit lexical sources and developmental stages rather than randomly changing a language's typological label. Current illustrative pathways include:
 
@@ -60,7 +60,7 @@ Sound changes are recorded in their order of application. This provides a basic 
 The following are not yet implemented and should not be mistaken for established capabilities:
 
 1. Acoustic-phonetic simulation with articulatory and perceptual trajectories.
-2. Full phonological feature geometry, syllabification, stress assignment, and phonotactic constraint learning.
+2. Full phonological feature geometry, syllabification, stress assignment, and phonotactic constraint learning. The current occupancy estimate is a coarse C/V-shape capacity approximation, not full phonotactic learning.
 3. Allophonic variation followed by phonologization and phonemic split.
 4. A dedicated lexical-diffusion model in which a change spreads gradually through lexical items.
 5. Morphological paradigms, analogy, suppletion, reanalysis of constructions, and syntactic change in generated utterances.
