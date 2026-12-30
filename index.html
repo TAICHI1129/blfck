@@ -158,7 +158,7 @@ function posFor(m){
  if(["water","fire","earth","sky","sun","moon","star","tree","leaf","seed","root","flower","bird","fish","dog","stone","mountain","river","house","food","hand","eye","heart","head","foot","night","day","wind","rain","snow","name","language","mother","father","road","boat","egg","person","child","woman","man","inside","behind","front","top","after","before"].includes(m))return"noun";
  return"other";
 }
-function makeFamily(name,seed){const id=uid(),rootId=uid(),now=Date.now();const root={id:rootId,name:seed.seedName,ancestor:null,children:[],generation:0,createdAt:now,alive:true,vowels:seed.vowels,consonants:seed.consonants,syllables:seed.syllables,wordOrder:seed.wordOrder,morphology:seed.morphology,stress:seed.stress,cases:seed.cases,numbers:seed.numbers,genders:seed.genders,tense:seed.tense,lexicon:seed.lexicon,phonemeInventory:buildPhonemeInventory(seed.vowels,seed.consonants),grammaticalizations:[],soundChangeHistory:[],allophonicRules:[],divergence:0,events:[]};const f={id,name:name||seed.seedName+" Family",createdAt:now,lastUpdated:now,lastTick:now,paused:false,elapsed:0,simulatedYears:0,speed,rootId,languages:{[rootId]:root},events:[{id:uid(),at:now,type:"created",languageId:rootId,detail:""}]};return f}
+function makeFamily(name,seed){const id=uid(),rootId=uid(),now=Date.now();const root={id:rootId,name:seed.seedName,ancestor:null,children:[],generation:0,createdAt:now,alive:true,vowels:seed.vowels,consonants:seed.consonants,syllables:seed.syllables,wordOrder:seed.wordOrder,morphology:seed.morphology,stress:seed.stress,cases:seed.cases,numbers:seed.numbers,genders:seed.genders,tense:seed.tense,lexicon:seed.lexicon,phonemeInventory:buildPhonemeInventory(seed.vowels,seed.consonants,{lexicon:seed.lexicon}),grammaticalizations:[],soundChangeHistory:[],allophonicRules:[],divergence:0,events:[]};const f={id,name:name||seed.seedName+" Family",createdAt:now,lastUpdated:now,lastTick:now,paused:false,elapsed:0,simulatedYears:0,speed,rootId,languages:{[rootId]:root},events:[{id:uid(),at:now,type:"created",languageId:rootId,detail:""}]};return f}
 function addEvent(f,type,languageId,detail){const e={id:uid(),at:Date.now(),type,languageId,detail};f.events.unshift(e);if(f.events.length>1500)f.events.length=1500}
 async function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open("blfck-garden",1);req.onupgradeneeded=()=>{req.result.createObjectStore("state")};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
 async function persist(){const data={families,activeId,speed,version:1};try{if(db){await new Promise((res,rej)=>{const tx=db.transaction("state","readwrite");tx.objectStore("state").put(data,"main");tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}else localStorage.setItem("blfck-backup",JSON.stringify(data));$("#saveStatus").innerHTML="● "+t("autosaved")}catch(e){$("#saveStatus").textContent="Save unavailable"}}
@@ -194,7 +194,9 @@ const CONSONANT_FEATURES=(()=>{
 })();
 function baseSegment(segment){return String(segment||"").replace(/ː$/u,"")}
 function segmentFeatures(segment,l){
- const base=baseSegment(segment),stored=l?.phonemeInventory?.find(item=>item.symbol===base)?.features;
+ const base=baseSegment(segment);
+ if(base==="#")return {kind:"boundary",boundary:1,voice:0};
+ const stored=l?.phonemeInventory?.find(item=>item.symbol===base)?.features;
  if(stored)return {...stored,long:String(segment).endsWith("ː")?1:0};
  const v=vowelFeatures(base);
  if(v){const [height,backness,round]=v;return {kind:"vowel",syllabic:1,height,backness,high:height===3?1:0,closeMid:height===2?1:0,openMid:height===1?1:0,low:height===0?1:0,front:backness<0?1:0,central:backness===0?1:0,back:backness>0?1:0,round,long:String(segment).endsWith("ː")?1:0}}
@@ -207,8 +209,42 @@ function phonemeCoordinates(symbol,features){
  return {x:Math.max(0,places.indexOf(features.place))/10,y:Math.max(0,manners.indexOf(features.manner))/7};
 }
 const VOWEL_ALTERNATIONS={j:["i"],w:["u"],"ɥ":["y"],"ɰ":["ɯ"]};
+function defaultPhonemeEnergy(symbol,features){
+ if(features.kind==="vowel"){
+  const height=Number(features.height)||0,round=Number(features.round)||0,backness=Number(features.backness)||0;
+  return Math.max(0,Math.min(1,.20+(3-height)*.075+round*.08+Math.abs(backness)*.025));
+ }
+ const base={stop:.58,affricate:.62,fricative:.38,nasal:.50,trill:.48,tap:.40,approximant:.32,"lateral-approximant":.34}[features.manner]??.5;
+ return Math.max(0,Math.min(1,base+(features.voice? .10:0)+(features.place==="glottal"?.025:0)));
+}
+function phonemeEnergy(segment,l){
+ if(baseSegment(segment)==="#")return 0;
+ const item=l?.phonemeInventory?.find(x=>x.symbol===baseSegment(segment));
+ return Number.isFinite(item?.energy)?item.energy:defaultPhonemeEnergy(baseSegment(segment),segmentFeatures(segment,l)||{kind:"unknown"});
+}
+function segmentInstability(a,b,l){
+ const x=segmentFeatures(a,l),y=segmentFeatures(b,l);if(!x||!y)return 0;
+ let score=0,total=0;
+ const add=(key,weight)=>{if(key in x&&key in y){score+=Math.abs(Number(x[key]) - Number(y[key]))*weight;total+=weight}};
+ if(x.kind==="boundary"||y.kind==="boundary"){
+  add("voice",1);
+ }else if(x.kind==="consonant"&&y.kind==="consonant"){
+  for(const [key,weight] of [["voice",1.25],["nasal",.9],["continuant",.8],["sonorant",.7],["lateral",.45],["sibilant",.35]])add(key,weight);
+  if(x.place!==y.place){score+=.75;total+=.75}
+  if(x.manner!==y.manner){score+=.55;total+=.55}
+ }else if(x.kind==="vowel"&&y.kind==="vowel"){
+  for(const [key,weight] of [["round",.5],["high",.35],["low",.35],["front",.3],["back",.3],["central",.2]])add(key,weight);
+  score+=Math.min(1,Math.abs((x.height||0)-(y.height||0))/3)*.5;total+=.5;
+  score+=Math.min(1,Math.abs((x.backness||0)-(y.backness||0))/4)*.4;total+=.4;
+ }else{
+  score+=.8;total+=.8;
+ }
+ return total?Math.max(0,Math.min(1,score/total)):0;
+}
+function wordSegments(form){return ["#",...ipaSegments(form),"#"]}
 function buildPhonemeInventory(vowels,consonants,l=null){
  const symbols=[...new Set([...(vowels||[]),...(consonants||[])])];
+ const previous=new Map((l?.phonemeInventory||[]).map(item=>[item.symbol,item]));
  const counts={};
  for(const word of Object.values(l?.lexicon||{}))for(const segment of ipaSegments(word.form||"")){const base=baseSegment(segment);counts[base]=(counts[base]||0)+1}
  return symbols.map(symbol=>{
@@ -216,6 +252,7 @@ function buildPhonemeInventory(vowels,consonants,l=null){
   if(!features)return null;
   const alternation=VOWEL_ALTERNATIONS[symbol];
   return {symbol,features,coordinates:phonemeCoordinates(symbol,features),weight:1+Math.log1p(frequency),frequency,
+   energy:Number.isFinite(previous.get(symbol)?.energy)?previous.get(symbol).energy:defaultPhonemeEnergy(symbol,features),
    alternation:alternation?{enabled:true,targets:alternation.slice(),probability:.18}: {enabled:false,targets:[],probability:0}};
  }).filter(Boolean);
 }
@@ -258,7 +295,7 @@ function compileEnvironment(pattern,l){
  const left=parse(parts[0]),right=parse(parts[1]);
  const test=(condition,segment,index,segments)=>{
   if(!condition)return true;
-  if(condition.type==="boundary")return segment===null;
+  if(condition.type==="boundary")return segment===null||segment==="#";
   if(segment===null)return false;
   if(condition.type==="vowel")return (l.vowels||[]).includes(baseSegment(segment))||IPA_VOWELS.includes(baseSegment(segment));
   if(condition.type==="consonant")return (l.consonants||[]).includes(baseSegment(segment))||IPA_CONS.includes(baseSegment(segment))||(!IPA_VOWELS.includes(baseSegment(segment))&&!(l.vowels||[]).includes(baseSegment(segment)));
@@ -287,11 +324,20 @@ function applySoundChange(l,f){
  syncPhonemeInventory(l);
  const observed=[...new Set(words.flatMap(w=>ipaSegments(w.form)))],rules=[];
  const hasC=x=>!!CONSONANT_FEATURES[baseSegment(x)],hasV=x=>!!vowelFeatures(baseSegment(x));
- const add=(id,title,weight,match,change,description,contrastive=true,featureChange=null)=>rules.push({id,title,weight,match,change,description,contrastive,featureChange});
+ const add=(id,title,weight,match,change,description,contrastive=true,featureChange=null)=>{
+  let pressure=0,count=0;
+  for(const word of words){const a=wordSegments(word.form);for(let i=1;i<a.length-1;i++)if(match(a,i)){
+   const instability=(segmentInstability(a[i],a[i-1],l)+segmentInstability(a[i],a[i+1],l))/2;
+   const vulnerability=1-phonemeEnergy(a[i],l);
+   pressure+=.55*instability+.45*vulnerability;count++;
+  }}
+  const adjustedWeight=weight*(count?(.7+.8*pressure/count):1);
+  rules.push({id,title,weight:adjustedWeight,match,change,description,contrastive,featureChange});
+ };
  const addFeatureRule=(id,title,weight,feature,from,to,environment,kind,predicate=()=>true)=>{
   const context=compileEnvironment(environment,l);
   const match=(a,i)=>{const current=baseSegment(a[i]),bundle=segmentFeatures(current,l);return !!bundle&&bundle.kind===kind&&bundle[feature]===from&&predicate(bundle,current,a,i)&&context(a,i)&&changeFeature(a[i],feature,to,l)!==a[i]};
-  if(words.some(w=>ipaSegments(w.form).some((x,i,a)=>match(a,i))))add(id,title,weight,match,(a,i)=>changeFeature(a[i],feature,to,l),environment,true,{feature,from,to});
+  if(words.some(w=>wordSegments(w.form).some((x,i,a)=>i>0&&i<a.length-1&&match(a,i))))add(id,title,weight,match,(a,i)=>changeFeature(a[i],feature,to,l),environment,true,{feature,from,to});
  };
  // Voicing and devoicing are changes to the [voice] feature, restricted to obstruents.
  const obstruent=b=>b&&b.kind==="consonant"&&["stop","fricative","affricate"].includes(b.manner);
@@ -314,7 +360,7 @@ function applySoundChange(l,f){
   else return a[i];
   const result=resolveFeatureBundle(target,l);return result?result+(a[i].endsWith("ː")?"ː":""):a[i];
  };
- if(words.some(w=>ipaSegments(w.form).some((x,i,a)=>palatalized(a,i)!==x)))add("feature-palatalization","Palatalization",.82,(a,i)=>palatalized(a,i)!==a[i],palatalized,"_FRONT",true,{feature:"place"});
+ if(words.some(w=>wordSegments(w.form).some((x,i,a)=>i>0&&i<a.length-1&&palatalized(a,i)!==x)))add("feature-palatalization","Palatalization",.82,(a,i)=>palatalized(a,i)!==a[i],palatalized,"_FRONT",true,{feature:"place"});
  // Vowel shifts alter one articulatory dimension at a time.
  for(const [feature,delta,title,weight] of [["height",1,"Vowel raising",.62],["height",-1,"Vowel lowering",.58],["backness",-1,"Vowel fronting",.34],["backness",1,"Vowel backing",.3],["round",1,"Vowel rounding",.22],["round",0,"Vowel unrounding",.2]]){
   const values=[...new Set(observed.map(x=>segmentFeatures(x,l)).filter(b=>b&&b.kind==="vowel").map(b=>b[feature]))];
@@ -325,7 +371,7 @@ function applySoundChange(l,f){
  // Nasal place assimilation copies the following consonant's place feature.
  const nasalContext=compileEnvironment("_C",l);
  const nasalMatch=(a,i)=>{const b=segmentFeatures(baseSegment(a[i]),l),next=segmentFeatures(baseSegment(a[i+1]),l);return !!b&&!!next&&b.kind==="consonant"&&b.manner==="nasal"&&next.kind==="consonant"&&b.place!==next.place&&nasalContext(a,i)&&!!resolveFeatureBundle({...b,place:next.place},l)};
- if(words.some(w=>ipaSegments(w.form).some((x,i,a)=>nasalMatch(a,i))))add("feature-nasal-place-assimilation","Nasal place assimilation",1.05,nasalMatch,(a,i)=>{const b=segmentFeatures(baseSegment(a[i]),l),next=segmentFeatures(baseSegment(a[i+1]),l),target=resolveFeatureBundle({...b,place:next.place},l);return target+(a[i].endsWith("ː")?"ː":"")},"_C",true,{feature:"place",operation:"assimilation"});
+ if(words.some(w=>wordSegments(w.form).some((x,i,a)=>i>0&&i<a.length-1&&nasalMatch(a,i))))add("feature-nasal-place-assimilation","Nasal place assimilation",1.05,nasalMatch,(a,i)=>{const b=segmentFeatures(baseSegment(a[i]),l),next=segmentFeatures(baseSegment(a[i+1]),l),target=resolveFeatureBundle({...b,place:next.place},l);return target+(a[i].endsWith("ː")?"ː":"")},"_C",true,{feature:"place",operation:"assimilation"});
  // Vowel merger is selected by articulatory distance, not by a hand-written chain of pairs.
  const vowelSymbols=[...new Set(V)];
  const pairs=[];
@@ -345,17 +391,17 @@ function applySoundChange(l,f){
    (a,i)=>target+(a[i].endsWith("ː")?"ː":""),"glide ↔ vowel",true,{feature:"syllabicity",from:"glide",to:"vowel",fromSound:item.symbol,toSound:target});
  }
  // Structural processes remain separate from segmental feature changes.
- if(words.some(w=>{const a=ipaSegments(w.form);return a.some((x,i)=>hasC(x)&&i<a.length-1&&hasC(a[i+1]))}))
+ if(words.some(w=>{const a=wordSegments(w.form);return a.some((x,i)=>i>0&&i<a.length-2&&hasC(x)&&hasC(a[i+1]))}))
   add("cluster-epenthesis","Epenthesis in consonant clusters",.35,(a,i)=>i<a.length-1&&hasC(a[i])&&hasC(a[i+1]),(a,i)=>"ə","C_C",true);
- if(words.some(w=>{const a=ipaSegments(w.form);return a.length>2&&hasC(a[a.length-2])&&hasC(a[a.length-1])}))
-  add("final-cluster-reduction","Final cluster reduction",.3,(a,i)=>i===a.length-1&&i>0&&hasC(a[i])&&hasC(a[i-1]),()=>"","CC_#",true);
+ if(words.some(w=>{const a=wordSegments(w.form);return a.length>3&&hasC(a[a.length-3])&&hasC(a[a.length-2])}))
+  add("final-cluster-reduction","Final cluster reduction",.3,(a,i)=>i===a.length-2&&i>1&&hasC(a[i])&&hasC(a[i-1]),()=>"","CC_#",true);
  if(!rules.length){addEvent(f,"soundChange",l.id,"No attested feature-based change is currently available in this lexicon");return}
  const rule=weightedPick(rules),beforeForms=words.map(w=>ipaSegments(w.form)),beforeSegments=new Set(beforeForms.flat().map(baseSegment)),beforeC=new Set(C),beforeV=new Set(V);
  let affected=0;
  for(const w of words){
-  const a=ipaSegments(w.form),out=[];let wordChanged=false;
+  const a=wordSegments(w.form),out=[];let wordChanged=false;
   const diffuseMerger=rule.id!=="feature-vowel-merger"||Math.random()<.3;
-  for(let i=0;i<a.length;i++){
+  for(let i=1;i<a.length-1;i++){
    if(diffuseMerger&&rule.match(a,i)){const replacement=rule.change(a,i);if(replacement!==a[i]){affected++;wordChanged=true;if(replacement)out.push(replacement);continue}}
    out.push(a[i]);
   }
