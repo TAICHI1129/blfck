@@ -163,6 +163,10 @@ function applySoundChange(l,f){
   add("u-to-v","Labiodentalization",.2,(a,i)=>a[i]==="u",(a,i)=>"v","u > v",true);
  if(hasC("v")&&hasSegment("v"))
   add("v-to-u","Vocalization of /v/",.2,(a,i)=>a[i]==="v",(a,i)=>"u","v > u",true);
+ if(hasSegment("d͡ʒ"))
+  add("affricate-to-glide","Deaffrication and glide formation",.2,(a,i)=>a[i]==="d͡ʒ",(a,i)=>"j","d͡ʒ > j",true);
+ if(hasSegment("j"))
+  add("glide-to-affricate","Affrication of /j/",.2,(a,i)=>a[i]==="j",(a,i)=>"d͡ʒ","j > d͡ʒ",true);
  const devoicing={b:"p",d:"t",g:"k",v:"f",z:"s",ʒ:"ʃ",ð:"θ"};
  if(Object.keys(devoicing).some(x=>hasC(x)&&words.some(w=>ipaSegments(w.form).at(-1)===x)))
   add("final-devoicing","Final obstruent devoicing",.75,(a,i)=>i===a.length-1&&!!devoicing[a[i]],(a,i)=>devoicing[a[i]],"_#");
