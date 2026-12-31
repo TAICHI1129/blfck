@@ -185,7 +185,20 @@ function posFor(m){
 }
 function makeFamily(name,seed){const id=uid(),rootId=uid(),now=Date.now();const root={id:rootId,name:seed.seedName,ancestor:null,children:[],generation:0,createdAt:now,alive:true,vowels:seed.vowels,consonants:seed.consonants,syllables:seed.syllables,wordOrder:seed.wordOrder,morphology:seed.morphology,stress:seed.stress,cases:seed.cases,numbers:seed.numbers,genders:seed.genders,tense:seed.tense,lexicon:seed.lexicon,phonemeInventory:buildPhonemeInventory(seed.vowels,seed.consonants,{lexicon:seed.lexicon}),grammaticalizations:[],soundChangeHistory:[],allophonicRules:[],divergence:0,events:[]};const f={id,name:name||seed.seedName+" Family",createdAt:now,lastUpdated:now,lastTick:now,paused:false,elapsed:0,simulatedYears:0,speed,rootId,languages:{[rootId]:root},events:[{id:uid(),at:now,type:"created",languageId:rootId,detail:""}]};return f}
 function addEvent(f,type,languageId,detail){const e={id:uid(),at:Date.now(),type,languageId,detail};f.events.unshift(e);if(f.events.length>1500)f.events.length=1500}
-async function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open("blfck-garden",1);req.onupgradeneeded=()=>{req.result.createObjectStore("state")};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
+async function openDB(){
+ return new Promise((resolve,reject)=>{
+  if(!("indexedDB" in window)){reject(new Error("IndexedDB unavailable"));return}
+  let settled=false;
+  const finish=(fn,value)=>{if(settled)return;settled=true;clearTimeout(timer);fn(value)};
+  const timer=setTimeout(()=>finish(reject,new Error("IndexedDB open timed out")),5000);
+  let req;
+  try{req=indexedDB.open("blfck-garden",1)}catch(error){finish(reject,error);return}
+  req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("state"))req.result.createObjectStore("state")};
+  req.onsuccess=()=>{const database=req.result;database.onversionchange=()=>database.close();finish(resolve,database)};
+  req.onerror=()=>finish(reject,req.error||new Error("IndexedDB open failed"));
+  req.onblocked=()=>finish(reject,new Error("IndexedDB open blocked by another tab"));
+ });
+}
 async function persist(){const data={families,activeId,speed,version:1};try{if(db){await new Promise((res,rej)=>{const tx=db.transaction("state","readwrite");tx.objectStore("state").put(data,"main");tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}else localStorage.setItem("blfck-backup",JSON.stringify(data));$("#saveStatus").innerHTML="● "+t("autosaved")}catch(e){$("#saveStatus").textContent="Save unavailable"}}
 async function restore(){try{db=await openDB();const data=await new Promise((res,rej)=>{const r=db.transaction("state").objectStore("state").get("main");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});const d=data||JSON.parse(localStorage.getItem("blfck-backup")||"null");if(d){families=Array.isArray(d.families)?d.families:[];families.forEach(f=>{f.simulatedYears=Number(f.simulatedYears)||0;f.speed=Number(f.speed)||speed});activeId=d.activeId||families[0]?.id||null;speed=Number(d.speed||speed);$("#speedSelect").value=String(speed)}}catch(e){try{const d=JSON.parse(localStorage.getItem("blfck-backup")||"null");if(d){families=d.families||[];families.forEach(f=>{f.simulatedYears=Number(f.simulatedYears)||0;f.speed=Number(f.speed)||speed});activeId=d.activeId||families[0]?.id||null}}catch(_){}}}
 function active(){return families.find(f=>f.id===activeId)||null}
@@ -202,7 +215,25 @@ function ipaSegments(form){
 function encodeSegments(segments){return "#-"+segments.filter(x=>x&&x!=="#"&&x!=="*").join("-")+"-*"}
 function displayForm(form){return ipaSegments(form).join("")}
 function normalizeRepeatedVowels(form,vowels=[]){const a=ipaSegments(form),out=[];for(let i=0;i<a.length;i++){const x=a[i],base=baseSegment(x),isV=(vowels||[]).includes(base)||IPA_VOWELS.includes(base);if(!isV){out.push(x);continue}let count=1;while(baseSegment(a[i+1])===base&&!String(a[i+1]||"").endsWith("ː")){count++;i++}out.push(base+(x.endsWith("ː")||count>1?"ː":""))}return encodeSegments(out)}
-function normalizeFamilyForms(){for(const f of families)for(const l of Object.values(f.languages||{})){for(const w of Object.values(l.lexicon||{})){w.form=normalizeRepeatedVowels(w.form,l.vowels);w.boundaries??={initial:"#",final:"#"}}for(const g of l.grammaticalizations||[]){if(g.form)g.form=normalizeRepeatedVowels(g.form);if(g.sourceForm)g.sourceForm=normalizeRepeatedVowels(g.sourceForm)}syncPhonemeInventory(l)}}
+async function normalizeFamilyFormsAsync(){
+ let processed=0;
+ for(const f of families){
+  for(const l of Object.values(f.languages||{})){
+   const words=Object.values(l.lexicon||{});
+   for(let i=0;i<words.length;i++){
+    const w=words[i];w.form=normalizeRepeatedVowels(w.form,l.vowels);w.boundaries??={initial:"#",final:"#"};
+    if(++processed%180===0)await new Promise(resolve=>setTimeout(resolve,0));
+   }
+   const grams=l.grammaticalizations||[];
+   for(let i=0;i<grams.length;i++){
+    const g=grams[i];if(g.form)g.form=normalizeRepeatedVowels(g.form);if(g.sourceForm)g.sourceForm=normalizeRepeatedVowels(g.sourceForm);
+    if(++processed%180===0)await new Promise(resolve=>setTimeout(resolve,0));
+   }
+   syncPhonemeInventory(l);
+   await new Promise(resolve=>setTimeout(resolve,0));
+  }
+ }
+}
 function isVowelSegment(x,l){return (l.vowels||[]).includes(x)}
 function vowelFeatures(x){
  const f={i:[3,-2,0],y:[3,-2,1],ɨ:[3,0,0],ʉ:[3,0,1],ɯ:[3,2,0],u:[3,2,1],ɪ:[2,-2,0],ʏ:[2,-2,1],ʊ:[2,2,1],e:[2,-2,0],ø:[2,-2,1],ɘ:[2,0,0],ɵ:[2,0,1],ɤ:[2,2,0],o:[2,2,1],ə:[1,0,0],ɛ:[1,-2,0],œ:[1,-2,1],ɜ:[1,0,0],ɞ:[1,0,1],ʌ:[1,1,0],ɔ:[1,2,1],æ:[0,-2,0],ɐ:[0,0,0],a:[0,0,0],ɶ:[0,-2,1],ɑ:[0,2,0],ɒ:[0,2,1]};
@@ -876,23 +907,28 @@ function setLanguage(v){lang=v==="ja"?"ja":"en";localStorage.setItem("blfck-lang
 $("#language").value=lang;$("#language").onchange=e=>setLanguage(e.target.value);document.documentElement.lang=lang;$$("[data-i]").forEach(el=>{if(I18N[lang][el.dataset.i])el.textContent=t(el.dataset.i)});
 $("#plantBtn").onclick=seedModal;$("#newFamilyBtn").onclick=seedModal;$("#burnTreeBtn").onclick=burnActiveFamily;$("#pauseBtn").onclick=()=>{const f=active();if(!f)return;f.paused=!f.paused;if(!f.paused)f.lastTick=Date.now();render();persist()};$("#exportBtn").onclick=exportData;$("#settingsExport").onclick=exportData;$("#importBtn").onclick=()=>$("#importFile").click();$("#settingsImport").onclick=()=>$("#importFile").click();$("#importFile").onchange=e=>{if(e.target.files[0])importData(e.target.files[0]);e.target.value=""};$("#speedSelect").onchange=e=>{speed=Number(e.target.value);families.forEach(f=>f.speed=speed);localStorage.setItem("blfck-speed",String(speed));persist();toast(t("settingsSaved"))};$$("[data-view]").forEach(b=>b.onclick=()=>showView(b.dataset.view));
 async function boot(){
+ const loader=$("#loadingScreen");
  try{
   await restore();
   families.forEach(f=>{f.speed=speed});
-  normalizeFamilyForms();
+  await normalizeFamilyFormsAsync();
   render();
-  await persist();
-  const changed=await catchUpAllAsync();
-  if(changed){render();await persist()}
+  // Show the usable interface before historical simulation or persistence work.
+  if(loader){loader.classList.add("is-hidden");setTimeout(()=>loader.remove(),380)}
   startGrowthClock();
+  setTimeout(async()=>{
+   try{
+    const changed=await catchUpAllAsync();
+    if(changed){render();await persist()}
+   }catch(error){console.error("Background language simulation failed:",error)}
+  },0);
+  // Persistence is intentionally kept out of the critical first-render path.
+  setTimeout(()=>persist().catch(error=>console.error("Initial save failed:",error)),0);
  }catch(error){
   console.error("Language garden initialization failed:",error);
- }finally{
-  const loader=$("#loadingScreen");
-  if(loader){
-   loader.classList.add("is-hidden");
-   setTimeout(()=>loader.remove(),380);
-  }
+  if(loader){loader.classList.add("is-hidden");setTimeout(()=>loader.remove(),380)}
+  const status=$("#saveStatus");
+  if(status)status.textContent="Startup issue: "+(error?.message||"Please reload");
  }
 }
 let growthCatchUpRunning=false;
