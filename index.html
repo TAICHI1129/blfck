@@ -581,7 +581,7 @@ function catchUpAll(){
  return changed;
 }
 async function catchUpAllAsync(){
- const now=Date.now();let changed=false,work=0;
+ const now=Date.now();let changed=false,sliceStarted=Date.now();
  for(const f of families){
   if(f.paused)continue;
   const interval=180000/(Number(f.speed)||speed||1);
@@ -591,17 +591,44 @@ async function catchUpAllAsync(){
    f.lastTick=last;
    tickFamily(f);
    last=Number(f.lastTick)||last+interval;
-   changed=true;guard++;work++;
-   if(work%2===0)await new Promise(resolve=>setTimeout(resolve,0));
+   changed=true;guard++;
+   // Keep the full simulation workload, but yield regularly so input and painting stay responsive.
+   if(Date.now()-sliceStarted>=8){
+    await new Promise(resolve=>setTimeout(resolve,0));
+    sliceStarted=Date.now();
+   }
   }
  }
  return changed;
 }
 function formatAge(years){const n=Math.max(0,Math.floor(Number(years)||0));return lang==="ja"?n.toLocaleString("ja-JP")+"年":n.toLocaleString("en-US")+" years"}
-function render(){const f=active();$("#familyCount").textContent=families.length;$("#statFamilies").textContent=families.length;$("#statLanguages").textContent=families.reduce((n,x)=>n+alive(x).length,0);$("#statBranches").textContent=families.reduce((n,x)=>n+Object.values(x.languages).reduce((a,l)=>a+l.children.length,0),0);$("#gardenList").innerHTML=families.map(x=>'<button class="garden-item '+(x.id===activeId?'active':'')+'" data-family="'+x.id+'"><span class="garden-dot"></span><span>'+esc(x.name)+'</span></button>').join("")||'<p style="font-size:12px;color:var(--muted);padding:0 8px">'+t("noLanguages")+'</p>';$$("[data-family]").forEach(b=>b.onclick=()=>{activeId=b.dataset.family;selectedLanguageId=null;render()});
-const langCount=f?alive(f).length:0,branches=f?Object.values(f.languages).reduce((n,l)=>n+l.children.length,0):0;$("#statLanguages").textContent=langCount;$("#statBranches").textContent=branches;$("#statAge").textContent=f?formatAge(f.simulatedYears||0):"—";$("#pauseBtn").disabled=!f;$("#pauseBtn").textContent=f?(f.paused?t("resume"):t("pause")):t("pause");$("#plantBtn").disabled=false;
-if(f){if(!selectedLanguageId||!f.languages[selectedLanguageId])selectedLanguageId=f.rootId;renderGrowthStatus(f);renderTree(f);renderLanguageDetail(f);renderEvents(f.events.slice(0,6),"recentEvents")}else{renderGrowthStatus(null);$("#treeWrap").innerHTML='<div class="empty-tree"><div><div class="sprout">🌱</div><strong>'+t("emptyTitle")+'</strong><p>'+t("emptyText")+'</p></div></div>';$("#languageDetail").innerHTML='<p>'+t("selectPrompt")+'</p>';$("#recentEvents").innerHTML='<p>'+t("noEvents")+'</p>'}
-renderLanguageList();renderEvents(f?.events||[],"fullHistory");$("#treeCaption").textContent=f?f.name:t("treeCaption")}
+function render(){
+ const f=active();
+ $("#familyCount").textContent=families.length;
+ $("#statFamilies").textContent=families.length;
+ $("#statLanguages").textContent=families.reduce((n,x)=>n+alive(x).length,0);
+ $("#statBranches").textContent=families.reduce((n,x)=>n+Object.values(x.languages).reduce((a,l)=>a+l.children.length,0),0);
+ $("#gardenList").innerHTML=families.map(x=>'<button class="garden-item '+(x.id===activeId?'active':'')+'" data-family="'+x.id+'"><span class="garden-dot"></span><span>'+esc(x.name)+'</span></button>').join("")||'<p style="font-size:12px;color:var(--muted);padding:0 8px">'+t("noLanguages")+'</p>';
+ $$("[data-family]").forEach(b=>b.onclick=()=>{activeId=b.dataset.family;selectedLanguageId=null;render()});
+ $("#statAge").textContent=f?formatAge(f.simulatedYears||0):"—";
+ $("#pauseBtn").disabled=!f;
+ $("#pauseBtn").textContent=f?(f.paused?t("resume"):t("pause")):t("pause");
+ $("#plantBtn").disabled=false;
+ if(currentView==="garden"){
+  if(f){
+   if(!selectedLanguageId||!f.languages[selectedLanguageId])selectedLanguageId=f.rootId;
+   renderGrowthStatus(f);renderTree(f);renderLanguageDetail(f);renderEvents(f.events.slice(0,6),"recentEvents");
+  }else{
+   renderGrowthStatus(null);
+   $("#treeWrap").innerHTML='<div class="empty-tree"><div><div class="sprout">🌱</div><strong>'+t("emptyTitle")+'</strong><p>'+t("emptyText")+'</p></div></div>';
+   $("#languageDetail").innerHTML='<p>'+t("selectPrompt")+'</p>';
+   $("#recentEvents").innerHTML='<p>'+t("noEvents")+'</p>';
+  }
+  $("#treeCaption").textContent=f?f.name:t("treeCaption");
+ }
+ if(currentView==="languages")renderLanguageList();
+ if(currentView==="history")renderEvents(f?.events||[],"fullHistory");
+}
 function renderGrowthStatus(f){const box=$("#growthStatus");if(!box)return;if(!f){box.classList.add("hidden");return}box.classList.remove("hidden");const interval=180000/(f.speed||speed||1),last=Number(f.lastTick)||Number(f.createdAt)||Date.now(),remaining=f.paused?0:Math.max(0,last+interval-Date.now()),progress=f.paused?0:Math.min(1,Math.max(0,1-remaining/interval));$("#growthMessage").textContent=f.paused?t("growthPaused"):t("growthProgress")+" · "+t("growthWaiting");$("#growthCountdown").textContent=f.paused?"Ⅱ":Math.floor(remaining/60000)+":"+String(Math.floor(remaining%60000/1000)).padStart(2,"0");$("#growthBar").style.width=(progress*100)+"%"}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function renderTree(f){
@@ -701,7 +728,18 @@ function renderLanguageDetail(f){
 }
 function renderEvents(events,target){const el=$("#"+target);if(!events.length){el.innerHTML='<p>'+t("noHistory")+'</p>';return}el.innerHTML=events.slice(0,target==="fullHistory"?250:6).map(e=>'<div class="event"><i></i><div><strong>'+esc(t(e.type)||t("unknown"))+'</strong><div>'+esc(e.detail||"")+'</div><time>'+new Date(e.at).toLocaleString(lang==="ja"?"ja-JP":"en-US")+'</time></div></div>').join("")}
 function renderLanguageList(){const f=active();if(!f){$("#languageTable").innerHTML='<p>'+t("noLanguages")+'</p>';return}const rows=Object.values(f.languages).map(l=>'<tr><td><button class="btn" style="padding:5px 9px" data-goto="'+l.id+'">'+esc(l.name)+'</button></td><td>'+l.generation+'</td><td>'+esc(l.wordOrder)+'</td><td>'+esc(l.morphology)+'</td><td>'+Object.keys(l.lexicon).length+'</td></tr>').join("");$("#languageTable").innerHTML='<table class="vocab"><thead><tr><th>'+t("language")+'</th><th>Gen.</th><th>'+t("wordOrder")+'</th><th>'+t("morphology")+'</th><th>'+t("vocabulary")+'</th></tr></thead><tbody>'+rows+'</tbody></table>';$$("[data-goto]").forEach(b=>b.onclick=()=>{selectedLanguageId=b.dataset.goto;showView("garden");render()})}
-function showView(v){currentView=v;["garden","languages","history","settings"].forEach(x=>$("#"+x+"View").classList.toggle("hidden",x!==v));$$("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===v))}
+function showView(v){
+ currentView=v;
+ ["garden","languages","history","settings"].forEach(x=>$("#"+x+"View").classList.toggle("hidden",x!==v));
+ $$("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===v));
+ const f=active();
+ if(v==="garden"){
+  if(f){if(!selectedLanguageId||!f.languages[selectedLanguageId])selectedLanguageId=f.rootId;renderGrowthStatus(f);renderTree(f);renderLanguageDetail(f);renderEvents(f.events.slice(0,6),"recentEvents")}
+  else render();
+ }
+ if(v==="languages")renderLanguageList();
+ if(v==="history")renderEvents(f?.events||[],"fullHistory");
+}
 function burnActiveFamily(){
  const f=active();if(!f||burningFamilyId)return;
  showModal('<button class="modal-close" id="modalX">×</button><h2>'+t("burnConfirmTitle")+'</h2><p>'+t("burnConfirmText")+'</p><p><strong>'+esc(f.name)+'</strong></p><div class="modal-actions"><button class="btn" id="cancelBurn">'+t("cancel")+'</button><button class="btn danger" id="confirmBurn">'+t("burnConfirm")+'</button></div>');
@@ -813,22 +851,28 @@ function setLanguage(v){lang=v==="ja"?"ja":"en";localStorage.setItem("blfck-lang
 $("#language").value=lang;$("#language").onchange=e=>setLanguage(e.target.value);document.documentElement.lang=lang;$$("[data-i]").forEach(el=>{if(I18N[lang][el.dataset.i])el.textContent=t(el.dataset.i)});
 $("#plantBtn").onclick=seedModal;$("#newFamilyBtn").onclick=seedModal;$("#burnTreeBtn").onclick=burnActiveFamily;$("#pauseBtn").onclick=()=>{const f=active();if(!f)return;f.paused=!f.paused;if(!f.paused)f.lastTick=Date.now();render();persist()};$("#exportBtn").onclick=exportData;$("#settingsExport").onclick=exportData;$("#importBtn").onclick=()=>$("#importFile").click();$("#settingsImport").onclick=()=>$("#importFile").click();$("#importFile").onchange=e=>{if(e.target.files[0])importData(e.target.files[0]);e.target.value=""};$("#speedSelect").onchange=e=>{speed=Number(e.target.value);families.forEach(f=>f.speed=speed);localStorage.setItem("blfck-speed",String(speed));persist();toast(t("settingsSaved"))};$$("[data-view]").forEach(b=>b.onclick=()=>showView(b.dataset.view));
 async function boot(){await restore();families.forEach(f=>{f.speed=speed});normalizeFamilyForms();render();await persist();const changed=await catchUpAllAsync();if(changed){render();await persist()}startGrowthClock()}
+let growthCatchUpRunning=false;
+async function runGrowthCatchUp(){
+ if(growthCatchUpRunning)return;
+ growthCatchUpRunning=true;
+ try{
+  const changed=await catchUpAllAsync();
+  if(changed){render();await persist()}
+  else if(active()){
+   $("#statAge").textContent=formatAge(active().simulatedYears||0);
+   if(currentView==="garden")renderGrowthStatus(active());
+  }
+ }catch(error){
+  console.error("Language garden growth cycle failed:",error);
+ }finally{
+  growthCatchUpRunning=false;
+ }
+}
 function startGrowthClock(){
  if(tickTimer)clearInterval(tickTimer);
- tickTimer=setInterval(()=>{
-  try{
-   const changed=catchUpAll();
-   if(changed){render();persist()}
-   else if(active()){
-    $("#statAge").textContent=formatAge(active().simulatedYears||0);
-    renderGrowthStatus(active());
-   }
-  }catch(error){
-   console.error("Language garden growth cycle failed:",error);
-  }
- },1000);
+ tickTimer=setInterval(runGrowthCatchUp,1000);
 }
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){const changed=catchUpAll();render();if(changed)persist();else if(active())renderGrowthStatus(active())}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)runGrowthCatchUp()});
 window.addEventListener("beforeunload",()=>{if(db){const tx=db.transaction("state","readwrite");tx.objectStore("state").put({families,activeId,speed,version:1},"main")}});
 boot();
 })();
