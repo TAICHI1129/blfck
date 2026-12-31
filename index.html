@@ -162,7 +162,7 @@ function makeFamily(name,seed){const id=uid(),rootId=uid(),now=Date.now();const 
 function addEvent(f,type,languageId,detail){const e={id:uid(),at:Date.now(),type,languageId,detail};f.events.unshift(e);if(f.events.length>1500)f.events.length=1500}
 async function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open("blfck-garden",1);req.onupgradeneeded=()=>{req.result.createObjectStore("state")};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
 async function persist(){const data={families,activeId,speed,version:1};try{if(db){await new Promise((res,rej)=>{const tx=db.transaction("state","readwrite");tx.objectStore("state").put(data,"main");tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}else localStorage.setItem("blfck-backup",JSON.stringify(data));$("#saveStatus").innerHTML="● "+t("autosaved")}catch(e){$("#saveStatus").textContent="Save unavailable"}}
-async function restore(){try{db=await openDB();const data=await new Promise((res,rej)=>{const r=db.transaction("state").objectStore("state").get("main");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});const d=data||JSON.parse(localStorage.getItem("blfck-backup")||"null");if(d){families=Array.isArray(d.families)?d.families:[];families.forEach(f=>{f.simulatedYears=Number(f.simulatedYears)||0;f.speed=Number(f.speed)||speed});activeId=d.activeId||families[0]?.id||null;speed=Number(d.speed||speed);$("#speedSelect").value=String(speed);catchUpAll()}}catch(e){try{const d=JSON.parse(localStorage.getItem("blfck-backup")||"null");if(d){families=d.families||[];families.forEach(f=>{f.simulatedYears=Number(f.simulatedYears)||0;f.speed=Number(f.speed)||speed});activeId=d.activeId||families[0]?.id||null;catchUpAll()}}catch(_){}}}
+async function restore(){try{db=await openDB();const data=await new Promise((res,rej)=>{const r=db.transaction("state").objectStore("state").get("main");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});const d=data||JSON.parse(localStorage.getItem("blfck-backup")||"null");if(d){families=Array.isArray(d.families)?d.families:[];families.forEach(f=>{f.simulatedYears=Number(f.simulatedYears)||0;f.speed=Number(f.speed)||speed});activeId=d.activeId||families[0]?.id||null;speed=Number(d.speed||speed);$("#speedSelect").value=String(speed)}}catch(e){try{const d=JSON.parse(localStorage.getItem("blfck-backup")||"null");if(d){families=d.families||[];families.forEach(f=>{f.simulatedYears=Number(f.simulatedYears)||0;f.speed=Number(f.speed)||speed});activeId=d.activeId||families[0]?.id||null}}catch(_){}}}
 function active(){return families.find(f=>f.id===activeId)||null}
 function alive(f){return Object.values(f.languages).filter(l=>l.alive)}
 function ipaSegments(form){
@@ -580,6 +580,23 @@ function catchUpAll(){
  }
  return changed;
 }
+async function catchUpAllAsync(){
+ const now=Date.now();let changed=false,work=0;
+ for(const f of families){
+  if(f.paused)continue;
+  const interval=180000/(Number(f.speed)||speed||1);
+  let last=Number(f.lastTick)||Number(f.createdAt)||now;
+  let guard=0;
+  while(now>=last+interval&&guard<1000){
+   f.lastTick=last;
+   tickFamily(f);
+   last=Number(f.lastTick)||last+interval;
+   changed=true;guard++;work++;
+   if(work%2===0)await new Promise(resolve=>setTimeout(resolve,0));
+  }
+ }
+ return changed;
+}
 function formatAge(years){const n=Math.max(0,Math.floor(Number(years)||0));return lang==="ja"?n.toLocaleString("ja-JP")+"年":n.toLocaleString("en-US")+" years"}
 function render(){const f=active();$("#familyCount").textContent=families.length;$("#statFamilies").textContent=families.length;$("#statLanguages").textContent=families.reduce((n,x)=>n+alive(x).length,0);$("#statBranches").textContent=families.reduce((n,x)=>n+Object.values(x.languages).reduce((a,l)=>a+l.children.length,0),0);$("#gardenList").innerHTML=families.map(x=>'<button class="garden-item '+(x.id===activeId?'active':'')+'" data-family="'+x.id+'"><span class="garden-dot"></span><span>'+esc(x.name)+'</span></button>').join("")||'<p style="font-size:12px;color:var(--muted);padding:0 8px">'+t("noLanguages")+'</p>';$$("[data-family]").forEach(b=>b.onclick=()=>{activeId=b.dataset.family;selectedLanguageId=null;render()});
 const langCount=f?alive(f).length:0,branches=f?Object.values(f.languages).reduce((n,l)=>n+l.children.length,0):0;$("#statLanguages").textContent=langCount;$("#statBranches").textContent=branches;$("#statAge").textContent=f?formatAge(f.simulatedYears||0):"—";$("#pauseBtn").disabled=!f;$("#pauseBtn").textContent=f?(f.paused?t("resume"):t("pause")):t("pause");$("#plantBtn").disabled=false;
@@ -795,7 +812,7 @@ function importData(file){const reader=new FileReader();reader.onload=()=>{try{c
 function setLanguage(v){lang=v==="ja"?"ja":"en";localStorage.setItem("blfck-language",lang);document.documentElement.lang=lang;$$("[data-i]").forEach(el=>{const key=el.dataset.i;if(I18N[lang][key])el.textContent=t(key)});render();$("#speedSelect").value=String(speed)}
 $("#language").value=lang;$("#language").onchange=e=>setLanguage(e.target.value);document.documentElement.lang=lang;$$("[data-i]").forEach(el=>{if(I18N[lang][el.dataset.i])el.textContent=t(el.dataset.i)});
 $("#plantBtn").onclick=seedModal;$("#newFamilyBtn").onclick=seedModal;$("#burnTreeBtn").onclick=burnActiveFamily;$("#pauseBtn").onclick=()=>{const f=active();if(!f)return;f.paused=!f.paused;if(!f.paused)f.lastTick=Date.now();render();persist()};$("#exportBtn").onclick=exportData;$("#settingsExport").onclick=exportData;$("#importBtn").onclick=()=>$("#importFile").click();$("#settingsImport").onclick=()=>$("#importFile").click();$("#importFile").onchange=e=>{if(e.target.files[0])importData(e.target.files[0]);e.target.value=""};$("#speedSelect").onchange=e=>{speed=Number(e.target.value);families.forEach(f=>f.speed=speed);localStorage.setItem("blfck-speed",String(speed));persist();toast(t("settingsSaved"))};$$("[data-view]").forEach(b=>b.onclick=()=>showView(b.dataset.view));
-async function boot(){await restore();families.forEach(f=>{f.speed=speed});normalizeFamilyForms();render();persist()}
+async function boot(){await restore();families.forEach(f=>{f.speed=speed});normalizeFamilyForms();render();await persist();const changed=await catchUpAllAsync();if(changed){render();await persist()}startGrowthClock()}
 function startGrowthClock(){
  if(tickTimer)clearInterval(tickTimer);
  tickTimer=setInterval(()=>{
@@ -811,7 +828,6 @@ function startGrowthClock(){
   }
  },1000);
 }
-startGrowthClock();
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){const changed=catchUpAll();render();if(changed)persist();else if(active())renderGrowthStatus(active())}});
 window.addEventListener("beforeunload",()=>{if(db){const tx=db.transaction("state","readwrite");tx.objectStore("state").put({families,activeId,speed,version:1},"main")}});
 boot();
