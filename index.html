@@ -246,6 +246,7 @@ async function normalizeFamilyFormsAsync(){
  let processed=0;
  for(const f of families){
   for(const l of Object.values(f.languages||{})){
+   if(l._formsNormalizedVersion>=1)continue;
    const words=Object.values(l.lexicon||{});
    for(let i=0;i<words.length;i++){
     const w=words[i];w.form=normalizeRepeatedVowels(w.form,l.vowels);w.boundaries??={initial:"#",final:"#"};
@@ -257,6 +258,7 @@ async function normalizeFamilyFormsAsync(){
     if(++processed%180===0)await new Promise(resolve=>setTimeout(resolve,0));
    }
    syncPhonemeInventory(l);
+   l._formsNormalizedVersion=1;
    await new Promise(resolve=>setTimeout(resolve,0));
   }
  }
@@ -647,6 +649,26 @@ function tickFamily(f){
  const interval=180000/(f.speed||speed||1);
  f.lastTick=(f.lastTick||Date.now())+interval;f.lastUpdated=Date.now();f.elapsed=(f.lastUpdated-f.createdAt)/1000;f.simulatedYears=(f.simulatedYears||0)+100;
 }
+async function tickFamilyAsync(f){
+ if(f.paused)return;
+ const living=alive(f);
+ let sliceStarted=Date.now();
+ for(let i=0;i<living.length;i++){
+  const l=living[i];
+  if(!l.alive)continue;
+  applySoundChange(l,f);
+  if(Math.random()<.3)applyGrammar(l,f);
+  if(Math.random()<.38)applyLexical(l,f);
+  if(Math.random()<.08)applyBorrowing(l,f);
+  if(l.divergence>=6.5+Math.random()*3.5&&Object.keys(f.languages).length<120)splitLanguage(f,l);
+  if(i%8===7&&Date.now()-sliceStarted>=8){
+   await new Promise(resolve=>setTimeout(resolve,0));
+   sliceStarted=Date.now();
+  }
+ }
+ const interval=180000/(f.speed||speed||1);
+ f.lastTick=(f.lastTick||Date.now())+interval;f.lastUpdated=Date.now();f.elapsed=(f.lastUpdated-f.createdAt)/1000;f.simulatedYears=(f.simulatedYears||0)+100;
+}
 function catchUpAll(){
  const now=Date.now();let changed=false;
  for(const f of families){
@@ -672,10 +694,10 @@ async function catchUpAllAsync(){
   let guard=0;
   while(now>=last+interval&&guard<1000){
    f.lastTick=last;
-   tickFamily(f);
+   await tickFamilyAsync(f);
    last=Number(f.lastTick)||last+interval;
    changed=true;guard++;
-   // Keep the full simulation workload, but yield regularly so input and painting stay responsive.
+   // Yield between simulation slices without reducing the number of evolutionary operations.
    if(Date.now()-sliceStarted>=8){
     await new Promise(resolve=>setTimeout(resolve,0));
     sliceStarted=Date.now();
